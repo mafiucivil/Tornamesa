@@ -288,7 +288,7 @@ def slot_tr_size(w, L, t):
     return (max(L + 40.0, w + 110.0), 4.0 + 20.0 + t + 36.0 + w + 10.0)
 
 
-def prep_slot_tr(s, ox, oy, k, w, L, t, tw_, jid=None, plano=None, L_txt=None):
+def prep_slot_tr(s, ox, oy, k, w, L, t, tw_, jid=None, plano=None, L_txt=None, tabla="MES-001"):
     """TT300-BX rev. 9g (Rev. H): J18 como unión en T a través de ranura, SIN respaldo y no precalificada. Abajo, corte transversal: plancha superior t
     con la ranura de ancho w centrada sobre el canto del alma o nervio tw_ (holgura (w − tw_)/2 por lado), relleno completo fundido al canto y a las dos
     paredes y esmerilado a ras (raíz fundida en las esquinas inferiores); arriba, planta de la ranura obonga (largo L, extremos semicirculares) con el
@@ -333,7 +333,7 @@ def prep_slot_tr(s, ox, oy, k, w, L, t, tw_, jid=None, plano=None, L_txt=None):
     for y_ in (yb + r - tw_ / 2, yb + r + tw_ / 2):
         s.line(P(xc - L / 2 - 4, y_), P(xc + L / 2 + 4, y_), "OCU")
     s.line(P(xc - L / 2 - 8, yb + r), P(xc + L / 2 + 8, yb + r), "EJE")
-    s.dim(P(xc - L / 2, yb + w), P(xc + L / 2, yb + w), 6, (f"L = {L_txt} (según el elemento: tabla de MES-001)" if L_txt and L_txt != fm(L, 0) else f"L = {fm(L, 0)}"), "h")
+    s.dim(P(xc - L / 2, yb + w), P(xc + L / 2, yb + w), 6, (f"L = {L_txt} (según el elemento: tabla de {tabla})" if L_txt and L_txt != fm(L, 0) else f"L = {fm(L, 0)}"), "h")
     s.text(f"extremos R{fm(r, 1)}", (P(xc + L / 2 + 10, 0)[0], P(0, yb + r)[1]), T_N, "MIDDLE_LEFT")
     if jid and plano is not None:
         a = P(xc + w * 0.25, y_p1)
@@ -529,7 +529,7 @@ def add_prep(p, name, w, title=None, lv=(1, 1, 1, 1), t1=None, t2=None, both=Tru
         wd, L, tp_ = float(sl_["w"]), float(sl_["L"]), float(sl_["t"])
         Wn, Hn = slot_tr_size(wd, L, tp_)
         return p.vs(name, [], "top", nat=(Wn, Hn), lv=(2, 2, 2, 2), extra=(0, 0, 112, 0), mins=0.4, maxs=0.5, title=title or f"DETALLE {jid}: RANURA {fm(wd, 0)} × {'L' if sl_.get('L_txt') and sl_.get('L_txt') != fm(L, 0) else fm(L, 0)} SIN RESPALDO (unión en T a través de ranura, no precalificada)",
-                    custom=lambda s, ox, oy, k, pl: prep_slot_tr(s, ox, oy, k, wd, L, tp_, float(sl_.get("tw", 8.0)), jid, pl, L_txt=sl_.get("L_txt")))
+                    custom=lambda s, ox, oy, k, pl: prep_slot_tr(s, ox, oy, k, wd, L, tp_, float(sl_.get("tw", 8.0)), jid, pl, L_txt=sl_.get("L_txt"), tabla=sl_.get("tabla", "MES-001")))
     if w["groove"] and w["sym"] == "slot":
         sl_ = w.get("slot") or {}                # rev. 9c (BX): ranura según AISC 360-22 §J2.3b (ancho ≥ t + 8, extremos semicirculares) del núcleo BX
         wd, L = float(sl_.get("w", 22.0)), float(sl_.get("L", 80.0))
