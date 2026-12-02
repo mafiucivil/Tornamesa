@@ -289,6 +289,8 @@ VAR_REFUERZO = {
     # TT300-BX rev. 7 (lámina soldada, todas las planchas A572 Gr. 50 de 22): refuerzo 550 × 550 × 45 y atiesador 22 (clave rib_t del núcleo)
     45: [(("BX-L",), "550 × 550 × 45, 3 tapones Ø54 (BX rev. 7)", 1)],
     46: [(("BX-L",), "atiesador 22 × 60 × 500 (BX rev. 7)", 1)],
+    # TT300-BX rev. L (cálculo 9k): refuerzo 550 × 550 × 40 (sin stock de 45; BAS-045 queda anulado, su número no se reutiliza)
+    47: [(("BX-L",), "550 × 550 × 40, 5 tapones Ø48 (BX rev. L)", 1)],
 }
 
 

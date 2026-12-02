@@ -343,7 +343,7 @@ de la base (máscara rígida de soportes delgados) y recalibración de `DBL_CAL`
   calificada (AWS D1.6; D1.3 como referencia del tapón en lámina ≤ 4,8 mm) y probeta de tapón antes de producción. INT-016 (disco) e INT-017
   (tornillos) quedan para el modo 0; en el modo 1 no hay roscas del disco en MES-003 / MES-004.
 - Registros de códigos: variante «BX-L» (lámina soldada) en `VAR_CODIGOS` (base, placas-guía, mesa inferior y anillo, cubo, pivote, soporte E
-  22, pasadores E y Q) y `VAR_REFUERZO` (BAS-045: refuerzo 550 × 550 × 45; BAS-046: atiesador 22 × 60 × 500).
+  22, pasadores E y Q) y `VAR_REFUERZO` (BAS-045: refuerzo 550 × 550 × 45; BAS-046: atiesador 22 × 60 × 500). Rev. L: BAS-047, refuerzo 550 × 550 × 40 (BAS-045 anulado; §13.16).
 - Materiales del soporte E, refuerzo (A770, calidad Z) y portador tal como los exporta el núcleo (A572 Gr. 50), sin «S355J2»; cajetín con la
   capacidad `W_tf` (290 t) y la presión de alivio `p_relief` (680 bar) del JSON.
 - Sin bloque «bx» el juego TT300-C no cambia (DXF de GEN-001, GEN-003, GEN-005, GEN-008, GEN-012, CON-007, CON-009, BAS-001, BAS-012, MES-003
@@ -496,7 +496,7 @@ de diseño 1,267 ≥ 1,25 (FU 0,987); con 530 bar no cumple (prueba en tests/tes
 | `kFy_pQ` = Fy_Q / Fy_pp | Pasador Q con su propio Fy (315) y el E con `Fy_pp` (325); cociente: en el escenario térmico se aplica al Fy reducido a T | EN 10025-2 (S355J2+N, 63 < t ≤ 80: 325; 80 < t ≤ 100: 315) |
 | `brg_min` | Aplastamiento con mín(Fy pasador, Fy plancha): tapas del cajón E, horquilla del bloque-uña en Q, asiento del pivote (y ojal del vástago en el módulo) | AISC 360-22 §J7 |
 | `mq_split` | Pasador Q por combinaciones simultáneas: (a) empuje a calado F_calado + H del empuje guiado; (b) retorno F_ret + N_atasco (el atasco ocurre al retraer). Gobierna la mayor | ASME BTH-1 §3-3.3 / §3-2.3.3 |
-| `k_base`, `td_min` | El refuerzo de esquina se elige con el mismo factor de la FEA de la base que aplica la fila BX y no baja del espesor de la calibración (45 mm) | ASME BTH-1 §3-2.3; docs/bx §11 |
+| `k_base`, `td_min` | El refuerzo de esquina se elige con el mismo factor de la FEA de la base que aplica la fila BX y no baja del espesor de la calibración (45 mm; rev. L: 40 mm, FEA repetida, §13.16) | ASME BTH-1 §3-2.3; docs/bx §11 |
 
 **Materiales (sin tratamientos térmicos de proceso)** — bloque `bx.materiales` del JSON (fuente única de las láminas):
 
@@ -688,6 +688,7 @@ que hay cambios (aunque una lámina no cambie). La emisión del cálculo rev. 9d
   | I | 25-11-2026 | rev. 9h | Ranuras J18: largo mínimo por elemento con FU ≤ 1 para el corte horizontal propio, con la excentricidad e (A1 y A2 30, A3 45; nervios 30 / 55 / 115; 70 ranuras, 3850 mm); el vertical pasa por contacto |
   | J | 01-12-2026 | rev. 9i | Mesa: nervios continuos, A1/A2 en tramos rectos, A3 cilindrada; superior con filetes (sin ranuras), cierre por la plancha inferior con ranuras J18 desde afuera (mandante 01-12-2026) |
   | K | 02-12-2026 | rev. 9j | Mesa sin ranuras (se anula J18 en ambas planchas): base = plancha inferior con nervios y cubo; superior soldada por dentro desde el perímetro (desde A1; zona del cubo solo apoyada); A1/A2/A3 al final con filete por un lado desde el exterior (mandante 02-12-2026) |
+  | L | 02-12-2026 | rev. 9k | Refuerzo de esquina de 40 mm (sin stock de 45; mandante 02-12-2026): 550 × 550 × 40, BAS-047 (BAS-045 anulado), 5 tapones Ø48; paredes y muñones del soporte E +5 mm (eje E sin cambio); FEA de la base repetida con 40 |
 
 - **Dónde se usa** (`cad/generar_paquete.py` llama a `geom.set_rev(bx.revisiones[-1].letra)` en cuanto detecta el bloque «bx»): códigos de lámina y nombres de
   archivo (`planos/TT300C-XXX-NNN-D.pdf/.dxf`), códigos de pieza del despiece (`TT300C-ACC-016-7-D`, misma letra que la lámina), campo REV. del cajetín,
@@ -1096,3 +1097,47 @@ Parámetro `bx_mesa_cierre` (1 = Rev. K, por defecto; 0 = Rev. J con ranuras J18
 profundidad, macroataque); filetes por un lado en uniones en T (carga vertical por contacto, sin giro alrededor de la raíz: verificar en la edición
 vigente de AWS D1.1); FEA de la placa con almas anulares frente a los tramos rectos (flecha 7,5 / 14,8 mm); inspección de los filetes interiores ISO
 5817-C con VT por espejo o boroscopio. Se anulan J18 (ambas planchas), su WPS por ensayo y la nota de cruces de las ranuras con la lámina inoxidable.
+
+### 13.16 Revisión 9k (02-12-2026, emisión Rev. L): refuerzo de esquina de 40 mm (decisión del mandante)
+
+**Decisión del mandante (02-12-2026), textual:** «la placa de la esquina que actualmente está en 550x550x45mm necesito que sea de 40mm de espesor.
+No hay stock de 45mm.»
+
+**Por qué hacía falta una FEA nueva.** El núcleo elige el espesor del refuerzo de esquina con su modelo calibrado (S = σ/M); el gancho BX `k_base`
+le aplica el factor de la FEA de Mindlin de la base (envolvente de mallas: empuje 1,158, retorno 1,050) y `td_min` impedía bajar del espesor con que se
+obtuvo ese factor (45 mm, rev. 7). Para usar 40 se repitió la FEA (copia de `tests/indep_plancha_base_E.py` §4 sobre el JSON de diseño BX; base 22,
+atiesador 22 × 60, h = 138 mm, 540/150 bar; mallas 20/25/30/35 mm, con 40 mm el sistema sigue singular), con 45 (repetición de la calibración) y con 40:
+
+| Caso | FU FEA 45 (mallas 20/25/30/35) | núcleo 45 | cociente máx. | FU FEA 40 (mallas 20/25/30/35) | núcleo 40 | cociente máx. |
+|---|---|---|---|---|---|---|
+| nominal | 0,181 / 0,192 / 0,204 / 0,167 | 0,174 | 1,174 | 0,205 / 0,214 / 0,225 / 0,185 | 0,199 | 1,134 |
+| diseño | 0,530 / 0,558 / 0,596 / 0,504 | 0,514 | 1,161 | 0,585 / 0,624 / 0,661 / 0,560 | 0,587 | 1,125 |
+| calado | 0,685 / 0,715 / 0,764 / 0,647 | 0,660 | 1,157 | 0,747 / 0,798 / 0,846 / 0,719 | 0,755 | 1,122 |
+| retorno | 0,541 / 0,427 / 0,433 / 0,305 | 0,552 | 0,981 | 0,543 / 0,429 / 0,436 / 0,308 | 0,555 | 0,978 |
+
+Con 45 la repetición reproduce el factor de la rev. 7 a calado (1,157 frente a 1,158). Con 40 la envolvente queda bajo los factores vigentes (empuje
+1,134 ≤ 1,158; retorno 0,978 ≤ 1,050): **se conservan los factores** (conservadores) y `td_cal` pasa a 40 (`BASE_FEA.fea_td` guarda los cocientes).
+El núcleo elige 40 (FU de selección 0,873 ≤ 0,90). (Nota: el cociente del caso nominal con 45, 1,174, supera 1,158, pero su FU es 0,20.)
+
+**Filas afectadas (FEA de la mesa incluida; antes → después):**
+
+| Verificación | Norma | Rev. K (45) | Rev. L (40) |
+|---|---|---|---|
+| BX · Base bajo E, empuje a calado (× 1,158) | ASME BTH-1 §3-2.3.4 (F_b = 1,25·Fy/N_d) | 0,764 | **0,873** |
+| BX · Base bajo E, empuje de diseño / nominal | ídem | 0,595 / 0,201 | 0,680 / 0,230 |
+| BX · Base bajo E, atasco del retorno (× 1,050) | ídem | 0,580 | 0,582 |
+| Refuerzo: corte rasante base–refuerzo (tapones + filetes + PJP) | AISC 360-22 §J2.3, J2.4 | 0,596 | 0,599 |
+| Refuerzo: levantamiento del talón | AISC 360-22 J2.4 | 0,460 | 0,460 |
+| Refuerzo: tapones (Ø, relleno, separación, borde; geo) | AISC 360-22 §J2.3b | 0,557 (3 × Ø54) | 0,946 (5 × Ø48) |
+| Atiesador tangencial 22 × 60: flexión / filetes | BTH-1 §3-2.3 / AISC J2.4 | 0,383 / 0,102 | 0,325 / 0,087 |
+| Soporte E: paredes (flexión, CJP pared–base, corte) | AISC 360-22 J2, BTH-1 §3-2.3 | 0,630 / 0,630 / 0,606 | sin cambio |
+| Soporte E: CJP pared–pared J-E3…J-E5 (corte) | AISC 360-22 J2.5 | 0,503 | 0,503 (largo 152 → 157) |
+| Holgura vertical / tapa inferior sobre el refuerzo / pasador E sobre el refuerzo (geo) | Geometría | 0,179 / 0,649 / 0,147 | 0,152 / 0,604 / 0,128 |
+| Pie de oreja sobre el refuerzo (geo) | Geometría | 0,041 | 0,041 |
+
+**Geometría:** el eje del ojal E no cambia (tapas a la misma cota; z del pasador E sin cambio): las paredes traseras y los muñones del soporte E bajan su
+pie de z 67 a z 62 y crecen de 152 a 157 mm (J-E3…J-E5 de 157). El pasador E no cambia; su holgura inferior pasa de 34 a 39 mm. Tapones del refuerzo:
+5 × Ø48 por esquina (relleno 20) en vez de 3 × Ø54. Pieza nueva **BAS-047** (refuerzo 550 × 550 × 40, 2 u.); **BAS-045** (45) queda anulado y su número
+no se reutiliza. Masa: refuerzo 105,6 → 93,6 kg de plancha por unidad (−12,1 kg, −24,2 kg en total); equipo 3 775 → 3 752 kg. Material: ASTM A572 Gr. 50
+de 40 mm, Z35 y UT ASTM A578 nivel B como antes (PROPUESTO).
+

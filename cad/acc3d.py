@@ -67,7 +67,9 @@ BAS_NUM = {"cajon_pared_x": 12, "cajon_pared_y": 13, "cajon_munon": 14, "cajon_t
            # TT300-BX: atiesador del refuerzo con el alto de la interfaz BX
            "refuerzo_ati_h65": 43, "refuerzo_ati_h75": 44,
            # TT300-BX rev. 7: refuerzo de 45 con lado 550 (el 29 es de lado 545) y atiesador de 22 (clave rib_t del núcleo; los anteriores son de 30)
-           "refuerzo_E45_l550": 45, "refuerzo_ati_t22_h60": 46}
+           "refuerzo_E45_l550": 45, "refuerzo_ati_t22_h60": 46,
+           # TT300-BX rev. L (cálculo 9k, decisión del mandante 02-12-2026: no hay stock de 45): refuerzo de 40 con lado 550 (el 45 queda ANULADO)
+           "refuerzo_E40_l550": 47}
 
 
 def num_refuerzo(g, td, lado):

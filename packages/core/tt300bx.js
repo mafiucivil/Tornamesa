@@ -40,6 +40,7 @@ const BX = (() => {
     Object.freeze({ letra: "I", fecha: "25-11-2026", rev_calculo: "9h", descripcion: "Ranuras J18: largo mínimo por elemento con FU ≤ 1 para el corte horizontal propio, con la excentricidad e (A1 y A2 30, A3 45; nervios 30 / 55 / 115; 70 ranuras, 3850 mm); el vertical pasa por contacto" }),
     Object.freeze({ letra: "J", fecha: "01-12-2026", rev_calculo: "9i", descripcion: "Mesa: nervios continuos, A1/A2 en tramos rectos, A3 cilindrada; superior con filetes (sin ranuras), cierre por la plancha inferior con ranuras J18 desde afuera (mandante 01-12-2026)" }),
     Object.freeze({ letra: "K", fecha: "02-12-2026", rev_calculo: "9j", descripcion: "Mesa sin ranuras (se anula J18 en ambas planchas): base = plancha inferior con nervios y cubo; superior soldada por dentro desde el perímetro (desde A1; zona del cubo solo apoyada); A1/A2/A3 al final con filete por un lado desde el exterior (mandante 02-12-2026)" }),
+    Object.freeze({ letra: "L", fecha: "02-12-2026", rev_calculo: "9k", descripcion: "Refuerzo de esquina de 40 mm (sin stock de 45; mandante 02-12-2026): 550 × 550 × 40, BAS-047 (BAS-045 anulado), 5 tapones Ø48; paredes y muñones del soporte E +5 mm (eje E sin cambio); FEA de la base repetida con 40" }),
   ]);
   const REV_PLANOS = REVISIONES_PLANOS[REVISIONES_PLANOS.length - 1].letra;
 
@@ -1041,6 +1042,8 @@ const BX = (() => {
     // base que aplica baseCredit; con menos presión bajaba de 45 a 35 mm y la fila BX (× 1,158) quedaba en 1,003. El gancho k_base le pasa el mismo factor.
     // Además el factor (envolvente de mallas) se calibró con el refuerzo de 45 mm de la rev. 7 (README §11): fuera de esa geometría no está validado, así que el
     // espesor no baja de 45 (td_min); con 45 y 540 bar la fila BX queda en ≈ 0,76 (rev. 8: 0,962 a 680 bar).
+    // Rev. L (cálculo 9k): sin stock de 45, la FEA de la base se repitió con el refuerzo de 40 (BASE_FEA.fea_td) y td_min = 40: el núcleo elige 40
+    // (fila BX a calado 0,873 ≤ 0,90).
     // Rev. 9b: además con atiesador (rib_req), la otra mitad de la geometría de la calibración (con p_ret 150 el núcleo elegía 50 mm sin atiesador)
     const kb = baseK(P); if (kb) { o.k_base = kb; o.td_min = BASE_FEA.td_cal; o.rib_req = 1; }
     // Rev. 9c (gancho aditivo juntasE_asiento): largo de las CJP verticales J-E3, J-E4 y J-E5 del soporte E = alto real de las paredes sobre el refuerzo
@@ -1425,7 +1428,16 @@ const BX = (() => {
   // el calado daba 1,326/1,094/0,811 (con 40: 0,771). Criterio conservador: con t_base ≥ 22 se toma la ENVOLVENTE de las mallas de la rev. 7 como factor
   // sobre la fila del núcleo (empuje 0,962/0,831 = 1,158; retorno 0,824/0,785 = 1,050: penalización, no crédito); entre 20 y 22 se interpola; sin
   // crédito por encima de 22 (la calibración de 25 mm de la rev. 5 era solo con malla de 40). El factor vale para la geometría por defecto de la rev. 7.
-  const BASE_FEA = { tb: [20, 22], emp: [1.045, 0.962 / 0.831], ret: [1.0, 0.824 / 0.785], td_cal: 45 };
+  // Rev. L (cálculo 9k, decisión del mandante 02-12-2026: no hay stock de plancha de 45, el refuerzo de esquina pasa a 40 mm): la misma FEA de Mindlin
+  // (copia de tests/indep_plancha_base_E.py §4 sobre el JSON de diseño BX, base 22, atiesador 22 × 60, h = 138, 540/150 bar, mallas 20/25/30/35 mm;
+  // con 40 mm el sistema sigue singular) da, frente a la fila del núcleo con el mismo refuerzo:
+  //   refuerzo 45 (repetición de la calibración): empuje nom/dis/cal máx. 1,174/1,161/1,157 (cal 0,764 FEA / 0,660 núcleo = 1,157 ≈ 1,158 de la rev. 7);
+  //     retorno máx. 0,981;
+  //   refuerzo 40: empuje nom/dis/cal máx. 1,134/1,125/1,122 (cal 0,846 FEA / 0,755 núcleo); retorno máx. 0,978 (0,543 / 0,555).
+  // Los factores de la rev. 7 (empuje 1,158, retorno 1,050) cubren la envolvente con 40 mm: se conservan (conservadores) y la calibración pasa a
+  // validar el refuerzo de 40 (td_cal = 40; con 45 sigue validada). Historia: fea_td (cocientes máximos por espesor del refuerzo).
+  const BASE_FEA = { tb: [20, 22], emp: [1.045, 0.962 / 0.831], ret: [1.0, 0.824 / 0.785], td_cal: 40,
+    fea_td: { 45: { emp: 1.174, cal: 1.157, ret: 0.981 }, 40: { emp: 1.134, cal: 1.122, ret: 0.978 } } };
   const baseKof = (tb) => { const T = BASE_FEA.tb, k = (arr) => { const x = Math.min(tb, T[T.length - 1]); let i = 1; while (i < T.length - 1 && T[i] < x) i++; return arr[i - 1] + (arr[i] - arr[i - 1]) * (x - T[i - 1]) / (T[i] - T[i - 1]); }; return k; };
   function baseK(P) { if (!(P.t_base > 20 + 1e-9) || TT_.driveMode(P) !== 2) return null; const k = baseKof(P.t_base); return { emp: k(BASE_FEA.emp), ret: k(BASE_FEA.ret) }; }
   function baseCredit(P, checks) {
@@ -1433,13 +1445,15 @@ const BX = (() => {
     if (!(tb > 20 + 1e-9) || TT_.driveMode(P) !== 2) return out;
     const k = baseKof(tb);
     const re = /^Plancha base bajo el soporte del ojal E: base de .* flexión de la base y del refuerzo con la (.*)$/;
+    let td_ = null;
     checks.forEach((c) => {
       const m = re.exec(c.name); if (!m || c.kind !== "fu" || c.bx) return;
+      const mt = /refuerzo de (\d+) mm/.exec(c.name); td_ = mt ? mt[1] : td_;
       const id = /atasco del retorno/.test(m[1]) ? "ret" : /vac[ií]a/.test(m[1]) ? null : "emp"; if (!id) return;
       const f = k(BASE_FEA[id]); if (!(Math.abs(f - 1) > 1e-9)) return;
       out.push({ after: c, row: { kind: "fu", grp: c.grp, sys: c.sys, bx: true, k_tb: f, name: "BX · " + c.name + " — " + (f < 1 ? "crédito" : "ajuste") + " por la FEA de Mindlin de la base (t_base = " + tb + " mm)",
-        formula: c.formula + "; × k = " + nf(f, 3) + " (FEA de Mindlin de la base completa con t_base = " + tb + ": " + (id === "ret" ? "atasco del retorno" : "empuje") + ", envolvente de las mallas de 20 a 35 mm sobre el diseño rev. 7 frente al núcleo); Fy = la menor entre la base y el refuerzo o el atiesador (" + nf(c.cap * P.Nd / 1.25, 0) + " MPa)",
-        dem: c.dem * f, cap: c.cap, unit: c.unit, ref: (c.ref || "") + "; tests/indep_plancha_base_E.py §4 (FEA de Mindlin, misma formulación de la calibración del núcleo) sobre los diseños TT300-BX rev. 5 a 7; docs/bx/README_BX.md §9 a §11" } });
+        formula: c.formula + "; × k = " + nf(f, 3) + " (FEA de Mindlin de la base completa con t_base = " + tb + ": " + (id === "ret" ? "atasco del retorno" : "empuje") + ", envolvente de las mallas de 20 a 35 mm sobre el diseño rev. 7 frente al núcleo; rev. L: repetida con el refuerzo de " + (td_ || "40") + " mm, cociente máx. empuje " + nf(BASE_FEA.fea_td[40].emp, 3) + " / retorno " + nf(BASE_FEA.fea_td[40].ret, 3) + " ≤ factor); Fy = la menor entre la base y el refuerzo o el atiesador (" + nf(c.cap * P.Nd / 1.25, 0) + " MPa)",
+        dem: c.dem * f, cap: c.cap, unit: c.unit, ref: (c.ref || "") + "; tests/indep_plancha_base_E.py §4 (FEA de Mindlin, misma formulación de la calibración del núcleo) sobre los diseños TT300-BX rev. 5 a 7 y rev. L (refuerzo 40); docs/bx/README_BX.md §9 a §11 y §13.16" } });
       c.kind = "info"; c.st = "info"; c.sustituida = true; c.name = c.name + " [sustituida en TT300-BX por la fila con el factor de la FEA de la base]";
     });
     return out;

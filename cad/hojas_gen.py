@@ -234,7 +234,7 @@ def sheet_notas(ctx):
     # accionamiento: números fijos por modo (un código = una geometría en todos los juegos)
     rows.append(["ACC / BAS", "Accionamiento guiado («-G»): BAS-005…007, ACC-001…012, 019; pivotado: BAS-012…017 (soporte abierto del ojal E y marco interrumpido; BAS-008…011 anulados), ACC-013…024 y 027 (bloque-uña con garra; ACC-015 y ACC-023 anulados). Refuerzo por espesor: "
                  "BAS-028 t35, 029 t45, 030 t50, 031 t30 «-G», 032 t45 «-G»; atiesador BAS-033…036 (h45, 60, 85, 100); marcos BAS-037…040 (pivotado), 041/042 «-G»; BAS-018…027 anulados"
-                 + ("; TT300-BX: atiesador BAS-043/044 (30 × h65/h75), refuerzo BAS-045 (550 × 550 × 45, BX-L), atiesador BAS-046 (22 × 60, BX-L)" if g.opt == 4 else ""),
+                 + ("; TT300-BX: atiesador BAS-043/044 (30 × h65/h75), refuerzo BAS-047 (550 × 550 × 40, BX-L; el BAS-045 de 45 queda anulado desde la rev. L), atiesador BAS-046 (22 × 60, BX-L)" if g.opt == 4 else ""),
                  "todas", "pivotado" if g.modo == 2 else "guiado"])
     # el mapa lista los códigos que se usan en este juego con todas sus geometrías por variante; los números que solo existen en otras variantes van resumidos
     otros = [r_ for r_ in rows if r_[3] == "—"]

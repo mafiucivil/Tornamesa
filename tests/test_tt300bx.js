@@ -191,7 +191,7 @@ test("BX: rev. 9 (250 t, 540/480 bar, todas las planchas A572 Gr. 50 y de 22 mm,
    [/^Aplastamiento en el agujero del anillo$/, 0.715], [/bisel dentro del anillo/, 0.765], [/^Flexión \(biapoyado entre anillos/, 0.628]   /* rev. 9c: c = alto del bloque-uña pv_hu = 140 (gancho c_pv_hu; antes dog_h = 110 del modo guiado: 0,707) */, [/^Pasador vertical E: flexión/, 0.961],
    [/^Soporte del ojal E: flexión de las paredes/, 0.631], [/^Soporte del ojal E: CJP paredes–base/, 0.631], [/^BX · Portador: corte por torsión/, 0.486], [/^BX · Portador: ligamento junto/, 0.415],
    [/^BX · Pastillas: presión más sobrepresión por falta de planitud/, 0.835], [/^BX · Pastillas: valor PV en la pastilla más exigida/, 0.763],
-   [/^Plancha base bajo el soporte del ojal E: atiesador tangencial 22/, 0.383], [/^Asiento del pivote con momento/, 0.692]].forEach(([re, v]) => {
+   [/^Plancha base bajo el soporte del ojal E: atiesador tangencial 22/, 0.325]   /* rev. L: refuerzo 40 (rev. 9 con 45: 0,383) */, [/^Asiento del pivote con momento/, 0.692]].forEach(([re, v]) => {
     const c = by(re); assert.ok(c, String(re)); near(c.fu, v, 0.006, c.name.slice(0, 60)); });
   assert.equal(A0.checks.filter((c) => c.st === "fail").length, 0, "sin fallas");
   assert.equal(A0.verdict.estructura, true); assert.equal(A0.verdict.gira, true);
@@ -203,9 +203,9 @@ test("BX: rev. 9 (250 t, 540/480 bar, todas las planchas A572 Gr. 50 y de 22 mm,
   assert.equal(cr.length, 4, "nom, dis, cal y retorno");
   const crC = cr.find((c) => /empuje a calado/.test(c.name)), crR = cr.find((c) => /atasco del retorno/.test(c.name));
   near(crC.k_tb, 0.962 / 0.831, 1e-9, "empuje"); near(crR.k_tb, 0.824 / 0.785, 1e-9, "retorno");
-  near(crC.fu, 0.764, 0.006, "calado = envolvente de la FEA (rev. 9: 540 bar, refuerzo 45 = el de la calibración)");
+  near(crC.fu, 0.873, 0.006, "calado = envolvente de la FEA (rev. L: 540 bar, refuerzo 40 = el de la calibración repetida; rev. 9 con 45: 0,764)");
   // rev. 9: fila anómala corregida. Sin td_min ni k_base el núcleo bajaba el refuerzo a 35 mm (FU núcleo 0,866 ≤ 0,90) y la fila BX × 1,158 daba 1,003
-  assert.match(crC.name, /refuerzo de 45 mm/); assert.deepEqual(Object.keys(BX._int.pinHooks(P0)).sort(), ["Fb_redondo", "brg_min", "c_pv_hu", "juntasE_asiento", "kFy_pQ", "k_base", "mq_split", "pin_mat_txt", "rib_req", "td_min"]); const kAn = (90 ** 2 - P0.d_rod ** 2) / (90 ** 2 - 63 ** 2) * P0.p_ret / 200;   // rev. 9b: F_ret con p_ret 150 bar (la FEA se calibró con 200) assert.ok(crR.fu >= 0.824 * kAn - 0.003, "retorno ≥ FEA (escalada a la fuerza de retorno con el vástago Ø" + P0.d_rod + ": × " + kAn.toFixed(3) + ") " + crR.fu);
+  assert.match(crC.name, /refuerzo de 40 mm/); assert.equal(BX._int.pinHooks(P0).td_min, 40, "rev. L: td_min = 40 (FEA de la base repetida con 40)"); assert.deepEqual(Object.keys(BX._int.pinHooks(P0)).sort(), ["Fb_redondo", "brg_min", "c_pv_hu", "juntasE_asiento", "kFy_pQ", "k_base", "mq_split", "pin_mat_txt", "rib_req", "td_min"]); const kAn = (90 ** 2 - P0.d_rod ** 2) / (90 ** 2 - 63 ** 2) * P0.p_ret / 200;   // rev. 9b: F_ret con p_ret 150 bar (la FEA se calibró con 200) assert.ok(crR.fu >= 0.824 * kAn - 0.003, "retorno ≥ FEA (escalada a la fuerza de retorno con el vástago Ø" + P0.d_rod + ": × " + kAn.toFixed(3) + ") " + crR.fu);
   cr.forEach((c) => { assert.ok(c.fu < 1, c.name + " " + c.fu); near(c.cap, 1.25 * 345 / Nd, 1e-12, "Fy 345"); });
   const sub = A0.checks.filter((c) => c.sustituida && c.grp !== "Giro" && c.grp !== "Placas-leva" && c.grp !== "Articulaciones"); assert.equal(sub.length, cr.length);   // rev. 9: además la zapata (Placas-leva) y el pasador Q con la H del μ bajo (Articulaciones)   // rev. 7d: más la fila informativa del ojal comercial (grupo Giro) sub.forEach((c) => assert.equal(c.st, "info"));
   // con t_base = 21 se interpola entre 20 (1,045 / 1,0) y 22; sin factor con t_base = 20
@@ -220,7 +220,7 @@ test("BX: rev. 9 (250 t, 540/480 bar, todas las planchas A572 Gr. 50 y de 22 mm,
   const X = BX.exportBX(P0); assert.equal(X.capacidad_nominal_tf, 250); assert.match(X.revision, /250 t/);
   assert.ok(G0.fabricacion.some((f) => /Calidad del acero/.test(f.pieza) && /A572 Gr\. 50/.test(f.despues) && !/A36 \(Fy/.test(f.despues)));
   // masa (rev. 5: 4100 kg; rev. 6: 3843 kg; rev. 7: ≈ 3721 kg; rev. 7b, ligamento 50 y 44 pastillas: ≈ 3798 kg; rev. 7d, cilindros fabricados de 45 kg en vez de 55: ≈ 3778 kg)
-  near(A0.R.m.total, 3776, 0.003, "masa"); near(A0.R.m.total, BX.analyze(Object.assign(BX.defaults({ cyl: false }), { e_body: P0.e_body }), { noFEA: true }).R.m.total - 2 * (55 - P0.m_cyl), 1e-9, "solo cambia la masa de los cilindros (con el mismo e_cuerpo: las tapas del soporte E se recortan con él)");
+  near(A0.R.m.total, 3752, 0.003, "masa (rev. L: refuerzo 40 en vez de 45, −24 kg; antes ≈ 3776)"); near(A0.R.m.total, BX.analyze(Object.assign(BX.defaults({ cyl: false }), { e_body: P0.e_body }), { noFEA: true }).R.m.total - 2 * (55 - P0.m_cyl), 1e-9, "solo cambia la masa de los cilindros (con el mismo e_cuerpo: las tapas del soporte E se recortan con él)");
 });
 
 test("BX: mesa de plancha entera por nivel Ø2000 × 22 con los 28 agujeros Ø85 H7 (rev. 7c, bx_mesa_entera = 1 por defecto)", () => {
@@ -486,7 +486,7 @@ test("BX rev. 9g: soldaduras de la mesa cerrada (J14/J15 solo abajo, J18 unión 
   // gancho aditivo juntasE_asiento: J-E3…J-E5 con el alto real de las paredes sobre el refuerzo (152), sin cambiar el núcleo sin P.__bx
   const Pc = BX.coreP(P0), Rc = TT.compute(Pc), F = TT.designDrive(Pc, Rc).pivotado.fabricacion.soporte_E, J = Object.fromEntries(F.juntas.map((j) => [j.id, j]));
   ["J-E3", "J-E4", "J-E5"].forEach((id) => near(J[id].largo, F.alto_paredes, 1e-12, id + " = alto de las paredes sobre el refuerzo"));
-  near(F.alto_paredes, 152, 1e-9, "alto 152 (z 67…219)");
+  near(F.alto_paredes, 157, 1e-9, "alto 157 (z 62…219; rev. L: refuerzo 40, antes 152 con 45)");
   const Pn = Object.assign({}, Pc); delete Pn.__bx; const Fn = TT.designDrive(Pn, TT.compute(Pn)).pivotado.fabricacion.soporte_E;
   // gancho c_pv_hu (estudio FEA del pasador de empuje): M = F_r·(L − c/2)/4 con c = pv_hu; sin P.__bx el núcleo usa dog_h
   const fl = (A) => A.checks.find((c) => /^Flexión \(biapoyado entre anillos/.test(c.name)).dem, Ab = BX.analyze(P0, { noFEA: true }), An = TT.analyze(Pn, { noFEA: true }), L = P0.h_disc - P0.t_top;   // L = h − (t_sup + t_inf)/2
@@ -612,8 +612,11 @@ test("Revisión del juego de planos BX (README_BX §13.8): una letra por emisió
   const RJ = RV.find((r) => r.letra === "J");
   assert.deepEqual([RJ.letra, RJ.fecha, RJ.rev_calculo], ["J", "01-12-2026", "9i"], "emisión J: nervios continuos, A1/A2 en tramos rectos, A3 cilindrada; cierre por la plancha inferior (cambio del mandante 01-12-2026)");
   assert.match(RJ.descripcion, /nervios continuos/); assert.match(RJ.descripcion, /plancha inferior/); assert.match(RJ.descripcion, /J18/);
-  assert.deepEqual([L.letra, L.fecha, L.rev_calculo], ["K", "02-12-2026", "9j"], "emisión K: mesa sin ranuras (decisión del mandante 02-12-2026)");
-  assert.match(L.descripcion, /sin ranuras/); assert.match(L.descripcion, /perímetro/); assert.match(L.descripcion, /por un lado/);
+  const RK = RV.find((r) => r.letra === "K");
+  assert.deepEqual([RK.letra, RK.fecha, RK.rev_calculo], ["K", "02-12-2026", "9j"], "emisión K: mesa sin ranuras (decisión del mandante 02-12-2026)");
+  assert.match(RK.descripcion, /sin ranuras/); assert.match(RK.descripcion, /perímetro/); assert.match(RK.descripcion, /por un lado/);
+  assert.deepEqual([L.letra, L.fecha, L.rev_calculo], ["L", "02-12-2026", "9k"], "emisión L: refuerzo de esquina de 40 mm (sin stock de 45, mandante 02-12-2026)");
+  assert.match(L.descripcion, /550 × 550 × 40/); assert.match(L.descripcion, /BAS-047/); assert.match(L.descripcion, /eje E sin cambio/);
   const X = BX.exportBX(P0, A0);
   assert.equal(X.rev_planos, L.letra); assert.deepEqual(X.revisiones, RV.map((r) => Object.assign({}, r)));
   // el generador (cad/) no lleva letras fijas: la letra sale de geom.REV (TT300-C: «C») o de bx.revisiones (geom.set_rev) en el juego BX
