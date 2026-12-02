@@ -44,7 +44,7 @@ def sheet_base_plancha(ctx):
             # llamada desde la rosca más alta de la planta (eje +y, lejos de las placas-guía y de sus pasadores, que están en las diagonales)
             u, v, r = max(cs, key=lambda c_: c_[1] - abs(c_[0]))
             V.note_hole((u, v, tb), r, 75, f"{n} × M{fm(r * 2, 0)} (rosca en el respaldo; ver tabla de agujeros)", ext=30, on=on, lines=[f"{n} × M{fm(r * 2, 0)} (rosca en el respaldo;", "ver tabla de agujeros)"])
-        if g.opt == 4:                   # TT300-BX: roscas ciegas de los tornillos de las pastillas (bloque «bx» del JSON)
+        if g.opt == 4 and g.bx["pastillas"].get("tornillo"):   # TT300-BX: roscas ciegas de los tornillos de las pastillas (rev. M: sin tornillos → sin roscas)
             TPb_ = g.bx["pastillas"]["tornillo"]
             cb_ = V.circles(["base_plancha"], float(TPb_["d"]) / 2 - 0.05, float(TPb_["d"]) / 2 + 0.05)
             if cb_:

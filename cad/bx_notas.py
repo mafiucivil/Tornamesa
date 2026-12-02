@@ -111,7 +111,9 @@ def nest(ctx, add):
 def torque_items(ctx):
     g = ctx.g
     X = g.bx
-    T, TP = X["disco"]["tornillos"], X["pastillas"]["tornillo"]
+    T, TP = X["disco"]["tornillos"], X["pastillas"].get("tornillo")
+    if not TP:      # rev. M: pastillas sin tornillo
+        return [] if (lamina(g) or not T.get("n")) else [(f"Tornillo {T['designacion_base']} (disco de la mesa BX; toma el par de la interfaz y la dilatación)", int(T["d"]), _clase_num(T["designacion_base"]), int(T["n"]))]
     if lamina(g) or not T.get("n"):
         return [(f"Tornillo {TP['designacion']} (pastilla BX: {TP['apriete']}; aplicar solo el par de asiento, NO la precarga de la tabla)", int(TP["d"]), _clase_num(TP["designacion"]), int(TP["n"]))]
     return [(f"Tornillo {T['designacion_base']} (disco de la mesa BX; toma el par de la interfaz y la dilatación)", int(T["d"]), _clase_num(T["designacion_base"]), int(T["n"])),
@@ -128,7 +130,8 @@ def normas(ctx):
                 ("AISC 360-22 §J2.3 / AISI S100-16 §J2.2", "Tapones: Ø, separación, relleno y resistencia (núcleo BX)"),
                 ("AWS A5.9 / A5.4", f"Aporte inoxidable ({DSK['aporte'].split(':')[0]})"),
                 ("ISO 15527 / ASTM D4020", "UHMW-PE de las pastillas"), ("ASTM A572 / A6", "Acero del portador (" + X["portador"]["material"].split(" (rev.")[0] + ")"),
-                ("ISO 10683", "Recubrimiento de zinc laminar de los tornillos de las pastillas"), ("ASTM A380 / A967", "Decapado y pasivado del inoxidable después de soldar")]
+                *([("ISO 10683", "Recubrimiento de zinc laminar de los tornillos de las pastillas")] if X["pastillas"].get("tornillo") else []),
+                ("ASTM A380 / A967", "Decapado y pasivado del inoxidable después de soldar")]
     return [("ASTM A240 / EN 10088-2", f"Acero inoxidable del disco de la mesa ({X['disco']['material']}; acabado 2B/1D)"),
             (X["disco"]["cjp"]["norma"].split(" (")[0], "Soldadura de acero inoxidable estructural (CJP de los semidiscos)"),
             ("AWS A5.9 / A5.4", f"Aporte inoxidable ({X['disco']['cjp']['aporte']})"),
@@ -165,7 +168,11 @@ def _cc(ctx, k):
 def notas_base(ctx):
     g = ctx.g
     X = g.bx
-    TP = X["pastillas"]["tornillo"]
+    TP = X["pastillas"].get("tornillo")
+    r_ = fab(g, "cara de apoyo de la base")
+    if not TP:      # rev. M: pastillas sin tornillo; la base no lleva roscas de la interfaz
+        return [f"Sin roscas de la interfaz en la base (rev. M: pastillas sin tornillo, a presión en el portador y cautivas entre la base y la mesa); las pastillas apoyan en la cara planeada.",
+                f"Portador {_cc(ctx, 'int_bx_portador')} soldado sobre la cara planeada (J31/J32)" + (f"; planeado de la cara: {r_['estado']} (GEN-026)." if r_ else ".")]
     import bx3d
     SI = bx3d.sitios(X)
     F = bx3d.pforma(X)
@@ -242,7 +249,7 @@ def paso4(ctx, pq, insp, T):
     g = ctx.g
     X = g.bx
     POR, PAS = X["portador"], X["pastillas"]
-    TP, AJ = PAS["tornillo"], PAS["ajuste"]
+    TP, AJ = PAS.get("tornillo"), PAS["ajuste"]
     ids_ = [w["id"] for w in ctx.welds if w["id"] in ("J31", "J32", "J33")]
     rows = []
     for i, st in enumerate(_pasos_secuencia(POR["secuencia"])):
@@ -250,8 +257,12 @@ def paso4(ctx, pq, insp, T):
                      "Centrado ±1 respecto del eje del pivote; contacto ≤ 1 mm; planitud de los fondos según GEN-004" if i < 2 else "VT 100 % · MT 100 % de los filetes", "Regla, galgas, MT", insp("Interfaz")])
     rows.append([pq("int_bx_pastilla"), f"Pastillas ({_cc(ctx, 'int_bx_pastilla')}): {AJ['montaje']}", f"Interferencia {fm(AJ['delta'], 2)} mm ({_F(g)['pz']} en {_F(g)['ag']}); apoyo pleno en la base; saliente {fm(PAS['h_p'], 2)} sobre el portador",
                  "Prensa con guía, galgas", insp("Interfaz")])
-    rows.append([pq("int_bx_tor_pastilla"), f"Tornillos {TP['designacion']} de las pastillas: {TP['apriete']}", f"Cabeza {fm(PAS['cabeza']['cara_superior_cabeza_bajo_cara'], 1)} bajo la cara de la pastilla; par de asiento (GEN-008)",
-                 "Torquímetro", insp("torques propuestos")])
+    if TP:
+        rows.append([pq("int_bx_tor_pastilla"), f"Tornillos {TP['designacion']} de las pastillas: {TP['apriete']}", f"Cabeza {fm(PAS['cabeza']['cara_superior_cabeza_bajo_cara'], 1)} bajo la cara de la pastilla; par de asiento (GEN-008)",
+                     "Torquímetro", insp("torques propuestos")])
+    else:
+        rows.append(["—", "Pastillas sin tornillo (rev. M): verificar que cada pastilla quedó a fondo en su agujero, apoyada en la base; no hay elemento de retención: quedan cautivas al montar la mesa",
+                     f"Saliente {fm(PAS['h_p'], 2)} ± 0,05 en todas; ninguna suelta en su agujero a 20 °C", "Galgas, comparador", insp("Interfaz")])
     rows.append(["—", "Limpiar las caras de deslizamiento (pastillas y disco) sin partículas; " + (fab_txt(g, "ranuras de engrase") or "sin grasa").split(":")[-1].strip(), "Sin partículas", "Paño", insp("Interfaz")])
     return rows
 

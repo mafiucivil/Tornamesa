@@ -467,7 +467,8 @@ def sheet_bx_portador(ctx):
     rr_ = tabla_recortadas(X)
     if rr_:
         p.table_block(f"AGUJEROS RECORTADOS: contorno = {F['forma']} ∩ corona R{fm(F['corona'][0], 0)}…R{fm(F['corona'][1], 0)} (misma forma en la pastilla)",
-                      [("N.°", 10, "C"), ("Centro x; y", 40, "L"), ("Fracción", 18, "R"), ("Tornillo x; y", 40, "L")], rr_)
+                      [("N.°", 10, "C"), ("Centro x; y", 40, "L"), ("Fracción", 18, "R"), ("Tornillo x; y", 40, "L")] if X["pastillas"].get("tornillo") else [("N.°", 10, "C"), ("Centro x; y", 40, "L"), ("Fracción", 18, "R")],
+                      rr_ if X["pastillas"].get("tornillo") else [r_[:3] for r_ in rr_])
     PT = POR["patron"]
     p.table_block("DATOS DEL PORTADOR (núcleo BX)", [("Dato", 70, "L"), ("Valor", 110, "L")],
                   [["Material", mat_portador(X)], ["Espesor", f"{fm(t, 0)}"], ["Patrón", f"{PT['tipo']}, paso {fm(POR['paso'], 0)}, ligamento {fm(POR['ligamento'], 0)} mm"],
@@ -491,17 +492,18 @@ def sheet_bx_pastilla(ctx):
     g, P, m = ctx.g, ctx.P, ctx.m
     X = g.bx
     PAS = X["pastillas"]
-    TP, AJ = PAS["tornillo"], PAS["ajuste"]
+    TP, AJ = PAS.get("tornillo"), PAS["ajuste"]      # rev. M: TP = None (pastillas sin tornillo)
+    RT = PAS.get("retencion") if isinstance(PAS.get("retencion"), dict) else None
     F = pforma(X)
     d, dt, H, hp = F["nom"], F["pieza"], float(PAS["H"]), float(PAS["h_p"])
-    dk, dh = float(PAS["cabeza"]["d_k"]), float(PAS["agujero_tornillo"])
-    rec = float(PAS["cabeza"]["cara_superior_cabeza_bajo_cara"])
+    dk, dh = (float(PAS["cabeza"]["d_k"]), float(PAS["agujero_tornillo"])) if TP else (0.0, 0.0)
+    rec = float(PAS["cabeza"]["cara_superior_cabeza_bajo_cara"]) if TP else 0.0
     tb = g.tb
     SI = sitios(X)
     S0 = next(S_ for S_ in SI if not S_["rec"] and abs(S_["sx"] - S_["hx"]) < 1e-6 and abs(S_["sy"] - S_["hy"]) < 1e-6)     # pastilla entera (tornillo al centro)
     x0_, y0_ = S0["hx"], S0["hy"]
     nk = ctx.local("int_bx_pastilla", "int_bx_pastilla_1", near=(x0_, y0_, tb + H / 2), r=d / 4, shift=(-x0_, -y0_, -tb), rot=-S0["rot"])
-    p = Pieza(ctx, ["int_bx_pastilla"], "INTERFAZ BX: PASTILLA DE UHMW-PE (DETALLE, AJUSTE, TORNILLO Y SALIENTE)", fmt="auto")
+    p = Pieza(ctx, ["int_bx_pastilla"], "INTERFAZ BX: PASTILLA DE UHMW-PE (DETALLE, AJUSTE, TORNILLO Y SALIENTE)" if TP else "INTERFAZ BX: PASTILLA DE UHMW-PE SIN TORNILLO (DETALLE, AJUSTE A PRESIÓN Y SALIENTE)", fmt="auto")
     s = p.s
     on = [nk]
     p.iso_keys = [nk]
@@ -510,9 +512,10 @@ def sheet_bx_pastilla(ctx):
         s.line(V.P(0, 0, -6), V.P(0, 0, H + 6), "EJE")
         V.dimh((-d / 2, 0, H / 2), (d / 2, 0, H / 2), "bottom", 0, on=on, text=f"{ptxt(F, dt, 2, pieza=True).split(' (')[0]} {(PAS['tolerancias'].get('d') or PAS['tolerancias'].get('lado') or '')} (agujero {ptxt(F, d).split(' (')[0]}: interferencia {fm(AJ['delta'], 2)})")
         V.dimv((d / 2 - 3, 0, 0), (d / 2 - 3, 0, H), "right", 0, on=on, text=f"{fm(H, 2)} {PAS['tolerancias']['H']}")
-        V.dimh((-dk / 2, 0, H), (dk / 2, 0, H), "top", 0, on=on, text=f"Ø{fm(dk, 0)} (cabeza)")
-        V.dimh((-dh / 2, 0, 0), (dh / 2, 0, 0), "bottom", 1, on=on, text=f"Ø{fm(dh, 0)} pasante")
-        V.dimv((-dk / 2, 0, H - rec), (-dk / 2, 0, H), "left", 0, on=on, text=f"{fm(rec, 1)}")
+        if TP:
+            V.dimh((-dk / 2, 0, H), (dk / 2, 0, H), "top", 0, on=on, text=f"Ø{fm(dk, 0)} (cabeza)")
+            V.dimh((-dh / 2, 0, 0), (dh / 2, 0, 0), "bottom", 1, on=on, text=f"Ø{fm(dh, 0)} pasante")
+            V.dimv((-dk / 2, 0, H - rec), (-dk / 2, 0, H), "left", 0, on=on, text=f"{fm(rec, 1)}")
     p.vs("corte", on, "front", cut=CUT_Y, lv=(2, 2, 2, 2), extra=(10, 0, 30, 0), draw=corte, hs=0.5, w=1.6, auto=False, title="CORTE A-A (pastilla terminada)")
 
     def planta(V, p):
@@ -530,30 +533,37 @@ def sheet_bx_pastilla(ctx):
     zp = tb + float(X["portador"]["t"])
 
     def mont(V, p):
-        _tornillo(s, V, x0_, tb + H - rec, float(TP["d"]), dk, float(TP["L"]), -1)
+        if TP:
+            _tornillo(s, V, x0_, tb + H - rec, float(TP["d"]), dk, float(TP["L"]), -1)
         V.dimv((x0_ + sw_ + 12, y0_, zp), (x0_ + sw_ - 3, y0_, tb + H), "right", 0, on=km, text=f"{fm(hp, 2)} (saliente)")
         V.dimv((x0_ + sw_ + 20, y0_, tb), (x0_ + sw_ + 20, y0_, zp), "right", 1, on=km, text=f"{fm(float(X['portador']['t']), 0)} (portador)")
     if km:
         p.vs("mont", km, "front", cut=CUT_Y, center=(x0_, y0_, (tb + g.z0) / 2), win=(-sw_ - 30, -(g.z0) / 2 - 6, sw_ + 30, g.z0 / 2 + 6),
              lv=(1, 1, 3, 1), extra=(0, 0, 40, 0), draw=mont, hs=0.25, w=1.2, auto=False,
-             title="DETALLE DE MONTAJE: PASTILLA EN EL PORTADOR, TORNILLO EN LA BASE Y " + ("LÁMINA DE LA MESA ENCIMA" if km_bx(ctx) == "int_bx_lamina" else "DISCO ENCIMA"))
+             title="DETALLE DE MONTAJE: PASTILLA EN EL PORTADOR, " + ("TORNILLO EN LA BASE" if TP else "SIN TORNILLO (CAUTIVA)") + " Y " + ("LÁMINA DE LA MESA ENCIMA" if km_bx(ctx) == "int_bx_lamina" else "DISCO ENCIMA"))
     p.table_block("AJUSTE Y RETENCIÓN (núcleo BX)", [("Dato", 78, "L"), ("Valor", 100, "L")],
                   [["Forma", F["forma"] + (f", esquinas R{fm(F['r_esq_p'], 1)} (agujero R{fm(F['r_esq'], 1)})" if F["r_esq"] else "")], ["Agujero del portador / pastilla terminada", f"{ptxt(F, d).split(' (')[0]} ±{fm(P['bx_tol_h'], 2)} / {ptxt(F, dt, 2, pieza=True).split(' (')[0]} {(PAS['tolerancias'].get('d') or PAS['tolerancias'].get('lado') or '')}"], ["Interferencia nominal (mín. a 20 °C)", f"{fm(AJ['delta'], 2)} ({fm(AJ['delta_min_20'], 2)}) mm"],
                    ["Rango de interferencia admitido", f"{fm(AJ['rango'][0], 2)} … {fm(AJ['rango'][1], 2)} mm"], ["Holgura en frío (−) / deformación a T máx.", f"{fm(AJ['holgura_frio'], 3)} mm / {fm(AJ['eps_caliente'] * 100, 2)} %"],
                    ["Presión de ajuste a 20 °C", f"{fm(AJ['p_ajuste_20'], 2)} MPa"], ["Saliente sobre el portador", f"{fm(hp, 2)} mm"],
-                   ["Tornillo", TP["designacion"]], ["Cabeza bajo la cara", f"{fm(rec, 1)} mm (cara superior de la cabeza a z = {fm(TP['z_cara_cabeza'], 2)} desde la base)"],
-                   ["Engrane / taladro ciego / rosca útil / remanente", f"{fm(TP['engrane'], 1)} / {fm(TP['taladro_ciego'], 0)} / {fm(TP['rosca_util'], 0)} / {fm(TP['remanente'], 0)} mm"],
+                   *([["Tornillo", TP["designacion"]], ["Cabeza bajo la cara", f"{fm(rec, 1)} mm (cara superior de la cabeza a z = {fm(TP['z_cara_cabeza'], 2)} desde la base)"],
+                      ["Engrane / taladro ciego / rosca útil / remanente", f"{fm(TP['engrane'], 1)} / {fm(TP['taladro_ciego'], 0)} / {fm(TP['rosca_util'], 0)} / {fm(TP['remanente'], 0)} mm"]] if TP else
+                     [["Retención", "sin tornillo (rev. M): a presión y cautiva entre la base y la mesa"],
+                      ["Encaje / elevación libre máx. / encaje remanente", f"{fm(RT['encaje'], 0)} / {fm(RT['elevacion_libre_max'], 2)} / {fm(RT['encaje_remanente'], 2)} mm" if RT else "—"]]),
                    ["Masa unitaria / total", f"{fm(PAS['masa_unit'], 3)} / {f(PAS['masa_total'], 1)} kg ({PAS['n']} pastillas)"], ["p máx. / PV máx.", f"{fm(PAS['p_max'], 2)} MPa / {fm(PAS['PV_max'], 3)}"]])
     if tabla_recortadas(X):
         p.table_block("PASTILLAS RECORTADAS (tipos: contorno = " + F["forma"] + f" ∩ corona R{fm(F['corona'][0], 0)}…R{fm(F['corona'][1], 0)}; tabla de centros en {_cc(ctx, 'int_bx_portador')})",
-                      [("N.°", 10, "C"), ("Centro x; y", 40, "L"), ("Fracción", 18, "R"), ("Tornillo x; y", 40, "L")], tabla_recortadas(X))
+                      [("N.°", 10, "C"), ("Centro x; y", 40, "L"), ("Fracción", 18, "R"), ("Tornillo x; y", 40, "L")] if TP else [("N.°", 10, "C"), ("Centro x; y", 40, "L"), ("Fracción", 18, "R")],
+                      tabla_recortadas(X) if TP else [r_[:3] for r_ in tabla_recortadas(X)])
     p.tables([])
     nts = [f"{PAS['n']} pastillas de {PAS['material']}: " + (PAS.get("proceso") or bx_notas.fab_txt(g, "uhmw")) + ".",
            f"Pastilla {F['forma']} {ptxt(F, dt, 2, pieza=True)} {(PAS['tolerancias'].get('d') or PAS['tolerancias'].get('lado') or '')} para el agujero {ptxt(F, d)} del portador (interferencia {fm(AJ['delta'], 2)} mm); alto {fm(H, 2)} {PAS['tolerancias']['H']}; chaflanes {PAS['chaflan_superior']} arriba y {PAS['chaflan_inferior']} abajo.",
-           f"Agujero Ø{fm(dh, 0)} pasante y avellanado 90° Ø{fm(dk, 0)} con la cabeza {fm(rec, 1)} bajo la cara superior (" + ("la lámina de la mesa" if km_bx(ctx) == "int_bx_lamina" else "el disco") + " desliza sobre el UHMW, nunca sobre la cabeza).",
-           f"Montaje: {AJ['montaje']}. Tornillo {TP['designacion']} en la rosca ciega de la base: {TP['apriete']}.",
-           f"Taladro ciego de la base Ø de macho M{fm(TP['d'], 0)}, prof. {fm(TP['taladro_ciego'], 0)}, rosca útil {fm(TP['rosca_util'], 0)}, remanente {fm(TP['remanente'], 0)} (BAS-001).",
-           "Sin tratamiento ni pintura; almacenar a la sombra; reemplazo de a una con la mesa izada."]
+           *([f"Agujero Ø{fm(dh, 0)} pasante y avellanado 90° Ø{fm(dk, 0)} con la cabeza {fm(rec, 1)} bajo la cara superior (" + ("la lámina de la mesa" if km_bx(ctx) == "int_bx_lamina" else "el disco") + " desliza sobre el UHMW, nunca sobre la cabeza).",
+              f"Montaje: {AJ['montaje']}. Tornillo {TP['designacion']} en la rosca ciega de la base: {TP['apriete']}.",
+              f"Taladro ciego de la base Ø de macho M{fm(TP['d'], 0)}, prof. {fm(TP['taladro_ciego'], 0)}, rosca útil {fm(TP['rosca_util'], 0)}, remanente {fm(TP['remanente'], 0)} (BAS-001)."] if TP else
+             ["Pastilla MACIZA, sin agujero ni avellanado (rev. M, decisión del mandante 03-12-2026: sin tornillo de retención; la base no lleva roscas de la interfaz).",
+              f"Montaje: {AJ['montaje']}. La pastilla queda a fondo en su agujero, apoyada en la base; con la mesa montada no puede salir: elevación libre máx. {fm(RT['elevacion_libre_max'], 2) if RT else '—'} mm frente a {fm(RT['encaje'], 0) if RT else '—'} mm de encaje en el portador.",
+              "Confirmar con el proveedor del UHMW el ajuste a presión para el montaje y el manejo (GEN-009)."]),
+           "Sin tratamiento ni pintura; almacenar a la sombra; reemplazo de a una con la mesa izada" + ("." if TP else " (sin tornillo: la pastilla sale a mano o con extractor de ventosa).")]
     p.notes([bx_notas.limpia(ctx, x) for x in nts], gd=[("par", "0,05", "A", "Caras superior e inferior paralelas (A = cara inferior, apoyo en la base)")])
     p.datum_in("corte", "surf", "A", at=[(-d / 2 + 15, 0, 0), (d / 2 - 15, 0, 0), (-d / 4, 0, 0)], d=(0, -1))
     p.gd_in("corte", "surf", "par", "0,05", "A", at=[(d / 2 - 15, 0, H), (-d / 2 + 15, 0, H), (d / 4, 0, H)], d=(0, 1))
@@ -567,7 +577,7 @@ def sheet_interfaz_conj_bx(ctx):
     g, P, m = ctx.g, ctx.P, ctx.m
     X = g.bx
     D, POR, PAS = X["disco"], X["portador"], X["pastillas"]
-    T, TP = D["tornillos"], PAS["tornillo"]
+    T, TP = D["tornillos"], PAS.get("tornillo")      # rev. M: TP = None (pastillas sin tornillo)
     ks = [p.key for p in m.parts if p.sub == "INT"]
     LAM = km_bx(ctx) == "int_bx_lamina"
     c = Conj(ctx, 12, ks, "CONJUNTO DE LA INTERFAZ BX: PORTADOR, PASTILLAS Y " + ("LÁMINA SOLDADA A LA MESA" if LAM else "DISCO ATORNILLADO") + " — DETALLE DE MONTAJE (CORTES)", material="Ver despiece", trat="Ver despiece")
@@ -599,11 +609,12 @@ def sheet_interfaz_conj_bx(ctx):
     def corA(V, c):
         with alias(ctx, "_CA"):
             balloons_auto(c, V, [k for k in kA if not k.startswith(("base_", "mesa_"))], gap=12, off=16)
-        # tornillo de la pastilla sin cortar (ISO 128-50), dibujado desde el JSON, con su globo
-        Hp_, rp_ = float(PAS["H"]), float(PAS["cabeza"]["cara_superior_cabeza_bajo_cara"])
-        _tornillo(s, V, ra, tb + Hp_ - rp_, float(TP["d"]), float(PAS["cabeza"]["d_k"]), float(TP["L"]), -1)
-        a_ = V.P(ra + float(TP["d"]) / 2, 0, tb - 4)
-        c.h.balloon(m.get("int_bx_tor_pastilla").pos, a_, (V.ext[2] + 16, a_[1] - 6))
+        # tornillo de la pastilla sin cortar (ISO 128-50), dibujado desde el JSON, con su globo (solo con tornillo: rev. ≤ L)
+        if TP:
+            Hp_, rp_ = float(PAS["H"]), float(PAS["cabeza"]["cara_superior_cabeza_bajo_cara"])
+            _tornillo(s, V, ra, tb + Hp_ - rp_, float(TP["d"]), float(PAS["cabeza"]["d_k"]), float(TP["L"]), -1)
+            a_ = V.P(ra + float(TP["d"]) / 2, 0, tb - 4)
+            c.h.balloon(m.get("int_bx_tor_pastilla").pos, a_, (V.ext[2] + 16, a_[1] - 6))
         z = tb
         xe = ra + sw_                       # pared del agujero del portador / canto de la pastilla
         for i_, l in enumerate(stack):
@@ -658,8 +669,8 @@ def sheet_interfaz_conj_bx(ctx):
                  mat={k: ctx.mat[k] for k in kB}, hs=0.25, w=0.8, auto=False,
                  title=f"CORTE B-B: TAPÓN DE LA LÁMINA EN R{fm(rb, 0)} (agujero Ø{fm(TPl['d'], 0)} antes de soldar; banda libre entre pistas de pastillas)")
     rows = [[_cc(ctx, "int_bx_portador"), f"{POR['agujeros']['n']} agujeros {ptxt(F, F['nom'])}", f"e = {fm(POR['t'], 0)}", "base (soldado J31/J32)"],
-            [_cc(ctx, "int_bx_pastilla"), f"{PAS['n']} pastillas {F['forma']}s {ptxt(F, F['pieza'], 2, pieza=True).split(' (')[0]} × {fm(PAS['H'], 2)}", f"saliente {fm(PAS['h_p'], 2)}", "base (a presión + tornillo)"],
-            [_cc(ctx, "int_bx_tor_pastilla"), f"{TP['n']} × {TP['designacion'].split(' (')[0]}", f"engrane {fm(TP['engrane'], 1)}", "rosca ciega en la base"]] + \
+            [_cc(ctx, "int_bx_pastilla"), f"{PAS['n']} pastillas {F['forma']}s {ptxt(F, F['pieza'], 2, pieza=True).split(' (')[0]} × {fm(PAS['H'], 2)}", f"saliente {fm(PAS['h_p'], 2)}", "base (a presión + tornillo)" if TP else "base (a presión, cautiva; sin tornillo)"]] + \
+           ([[_cc(ctx, "int_bx_tor_pastilla"), f"{TP['n']} × {TP['designacion'].split(' (')[0]}", f"engrane {fm(TP['engrane'], 1)}", "rosca ciega en la base"]] if TP else []) + \
            ([[_cc(ctx, "int_bx_lamina"), f"lámina {D['material'].split(',')[0]} R{fm(D['R_int'], 0)}…R{fm(D['R_ext'], 0)}, {D['lamina']['n_paneles']} paneles (junta CJP J30)", f"e = {fm(D['t'], 0)}",
               f"mesa (soldada: {D['tapones']['n']} tapones J34, costuras J35/J36; B-B)"]] if LAM else
              [[_cc(ctx, "int_bx_disco_mesa"), f"{D['semidiscos']} semidiscos R{fm(D['R_int'], 0)}…R{fm(D['R_ext'], 0)} (CJP J30)", f"e = {fm(D['t'], 0)}", "mesa (atornillado)"],
@@ -667,7 +678,7 @@ def sheet_interfaz_conj_bx(ctx):
     c.table_block("COMPONENTES DE LA INTERFAZ BX", [("Código", 22, "L"), ("Elemento", 70, "L"), ("Dato", 30, "L"), ("Lado / fijación", 46, "L")], rows)
     ids = [w["id"] for w in ctx.welds if w["id"] in ("J30", "J31", "J32", "J33", "J34", "J35", "J36")]
     notes = [f"{g.interfaz_nombre}.", f"Pila de la interfaz desde la cara superior de la base: portador {fm(POR['t'], 0)} + saliente {fm(PAS['h_p'], 2)} + " + ("lámina" if LAM else "disco") + f" {fm(D['t'], 0)} = δ {fm(g.delta, 2)} mm (núcleo; {X['z']['nota'].replace('disco_sup', 'cara superior de la lámina' if LAM else 'disco_sup')}).",
-             f"Lado base: portador soldado ({', '.join(i for i in ids if i in ('J31', 'J32', 'J33'))}), pastillas a presión ({PAS['ajuste']['montaje']}) y tornillos {TP['designacion']} ({TP['apriete']}).",
+             f"Lado base: portador soldado ({', '.join(i for i in ids if i in ('J31', 'J32', 'J33'))}), pastillas a presión ({PAS['ajuste']['montaje']})" + (f" y tornillos {TP['designacion']} ({TP['apriete']})." if TP else "; sin tornillos (rev. M): con la mesa montada la pastilla no puede salir de su agujero."),
              (f"Lado mesa: lámina en {D['lamina']['n_paneles']} paneles soldada a la plancha inferior de la mesa (junta a tope CJP J30 sobre el eje x, {D['tapones']['n']} tapones Ø{fm(D['tapones']['d'], 0)} J34, costuras J35/J36; "
               f"WPS disímil calificada, AWS D1.6), esmerilada a ras; separación lámina–plancha ≤ {fm(float((D.get('despegue_panel') or {}).get('g0') or 0.2), 2)} mm. Sin tornillos ni roscas en la mesa." if LAM else
               f"Lado mesa: disco en {D['semidiscos']} semidiscos con CJP J30 sobre el eje x, atornillado con {T['n']} tornillos {T['designacion_base']} ({T['nota']})."),

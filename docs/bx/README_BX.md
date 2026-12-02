@@ -689,6 +689,7 @@ que hay cambios (aunque una lámina no cambie). La emisión del cálculo rev. 9d
   | J | 01-12-2026 | rev. 9i | Mesa: nervios continuos, A1/A2 en tramos rectos, A3 cilindrada; superior con filetes (sin ranuras), cierre por la plancha inferior con ranuras J18 desde afuera (mandante 01-12-2026) |
   | K | 02-12-2026 | rev. 9j | Mesa sin ranuras (se anula J18 en ambas planchas): base = plancha inferior con nervios y cubo; superior soldada por dentro desde el perímetro (desde A1; zona del cubo solo apoyada); A1/A2/A3 al final con filete por un lado desde el exterior (mandante 02-12-2026) |
   | L | 02-12-2026 | rev. 9k | Refuerzo de esquina de 40 mm (sin stock de 45; mandante 02-12-2026): 550 × 550 × 40, BAS-047 (BAS-045 anulado), 5 tapones Ø48; paredes y muñones del soporte E +5 mm (eje E sin cambio); FEA de la base repetida con 40 |
+  | M | 03-12-2026 | rev. 9l | Pastillas de UHMW sin tornillo (mandante 03-12-2026): a presión en el agujero del portador y cautivas entre la base y la mesa; se eliminan los 44 tornillos ISO 10642 M12 y las roscas ciegas de la base (§13.17) |
 
 - **Dónde se usa** (`cad/generar_paquete.py` llama a `geom.set_rev(bx.revisiones[-1].letra)` en cuanto detecta el bloque «bx»): códigos de lámina y nombres de
   archivo (`planos/TT300C-XXX-NNN-D.pdf/.dxf`), códigos de pieza del despiece (`TT300C-ACC-016-7-D`, misma letra que la lámina), campo REV. del cajetín,
@@ -1140,4 +1141,32 @@ pie de z 67 a z 62 y crecen de 152 a 157 mm (J-E3…J-E5 de 157). El pasador E n
 5 × Ø48 por esquina (relleno 20) en vez de 3 × Ø54. Pieza nueva **BAS-047** (refuerzo 550 × 550 × 40, 2 u.); **BAS-045** (45) queda anulado y su número
 no se reutiliza. Masa: refuerzo 105,6 → 93,6 kg de plancha por unidad (−12,1 kg, −24,2 kg en total); equipo 3 775 → 3 752 kg. Material: ASTM A572 Gr. 50
 de 40 mm, Z35 y UT ASTM A578 nivel B como antes (PROPUESTO).
+
+### 13.17 Revisión 9l (03-12-2026, emisión Rev. M): pastillas de UHMW sin tornillo (decisión del mandante)
+
+**Decisión del mandante (03-12-2026), textual:** «los pernos en los UHMW, son necesarios, considerando que van literalmente encajados dentro del
+perfil de acero en rigor no son necesarios. Van a presión. Necesito que los elimines de los planos.»
+
+**Cambio.** Parámetro aditivo `bx_tor_sp` (0 por defecto = sin tornillo; 1 = variante con tornillo de las rev. ≤ L, reproducible). Se eliminan los 44
+tornillos ISO 10642 M12 × 35 8.8, el agujero Ø14 y el avellanado de la pastilla (pastilla maciza) y las 44 roscas ciegas M12 de la plancha base
+(BAS-001). La geometría de la interfaz no cambia (portador 22, pastillas Ø184 cortadas a Ø184,5 × 30, saliente 8, interferencia 0,5 mm, 44 pastillas):
+el término del tornillo no gobernaba la selección.
+
+**Base de la retención (filas nuevas).**
+
+| Verificación | Criterio | Valor | FU |
+|---|---|---|---|
+| Cautividad con la mesa montada | elevación libre máx. = h_p + tol_H ≤ t_portador/2 (encaje remanente ≥ ½ del encaje; criterio del proyecto) | 8,05 ≤ 11 mm (encaje remanente 13,95 de 22) | 0,732 |
+| Holgura radial en frío (−10 °C) | informativa: la pastilla sigue cautiva en planta; el arrastre lo toma el aplastamiento contra la pared del agujero (fila sin cambio, 0,743) | 0,49 mm | — |
+| Retención sin depender del ajuste a presión | informativa: el ajuste (p₂₀ = 6,9 MPa) relaja por fluencia; solo fija la posición al montar y en el manejo | — | — |
+
+La elevación libre es una cota alta: la mesa nunca está más arriba que la pastilla más alta, aunque una pastilla quedara a ras del portador.
+
+**Filas eliminadas (rev. L → M):** tornillo M12 al corte con el arrastre residual (0,705), tornillo fuera del camino del arrastre (0,691, geo), cabeza
+bajo la cara del portador (0,213, geo), engrane del tornillo en la base (0,889, geo). Presión y PV de las pastillas: sin cambio (se calculaban ya con el
+área completa A_p, sin descontar el agujero del tornillo). Masa de las pastillas 0,771 → 0,778 kg c/u (33,9 → 34,2 kg en total; sin agujero ni
+avellanado); se eliminan 44 tornillos comerciales de la lista de compras (GEN-008) y sus pares de apriete.
+
+**Supuestos (GEN-009).** Confirmar con el proveedor del UHMW el ajuste a presión para el montaje y el manejo; con la mesa izada las pastillas quedan
+libres (se reemplazan a mano); en transporte con el equipo volcado o sin la mesa no hay retención.
 

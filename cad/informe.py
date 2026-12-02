@@ -68,6 +68,13 @@ def brechas(ctx, rep):
     for tema, desc, dec in requiere_nucleo(ctx):
         add(tema, desc, dec)
     add("Cilindro comercial", f"Largo ojal–ojal L0 = {fm(P['L0'], 0)} mm y masa {fm(P['m_cyl'], 0)} kg son supuestos del núcleo; el modelo 3D usa la geometría de extremos del núcleo.", "Confirmar con el proveedor del cilindro.")
+    RTp_ = (((getattr(g, "bx", None) or {}).get("pastillas") or {}).get("retencion")) if g.opt == 4 else None
+    if isinstance(RTp_, dict):           # TT300-BX rev. 9l (Rev. M, decisión del mandante 03-12-2026): pastillas sin tornillo
+        add("Rev. M: pastillas de UHMW sin tornillo (decisión del mandante 03-12-2026)",
+            "Textual: «los pernos en los UHMW, son necesarios, considerando que van literalmente encajados dentro del perfil de acero en rigor no son necesarios. Van a presión. Necesito que los elimines de los planos.» "
+            f"Retención por cautividad geométrica: encaje {fm(float(RTp_.get('encaje', 0)), 0)} mm en el portador, elevación libre máx. {fm(float(RTp_.get('elevacion_libre_max', 0)), 2)} mm, encaje remanente {fm(float(RTp_.get('encaje_remanente', 0)), 2)} mm; "
+            f"holgura radial en frío {fm(float(RTp_.get('holgura_radial_frio', 0)), 2)} mm (la pared del agujero toma el arrastre). Sin tornillos ni roscas ciegas en la base.",
+            "Adoptado por el mandante (03-12-2026). CONFIRMAR CON EL PROVEEDOR DEL UHMW el ajuste a presión para el montaje y el manejo; en transporte con el equipo volcado o sin la mesa las pastillas no quedan retenidas.")
     TPb_ = ((((getattr(g, "bx", None) or {}).get("mesa") or {}).get("soldaduras") or {}).get("topologia")) if g.opt == 4 else None
     CRb_ = ((((getattr(g, "bx", None) or {}).get("mesa") or {}).get("soldaduras") or {}).get("cierre")) if g.opt == 4 else None
     if TPb_ and CRb_ and CRb_.get("sin_ranuras"):      # TT300-BX rev. 9j (Rev. K, decisión del mandante 02-12-2026)

@@ -326,10 +326,19 @@ test("BX: patrón radial con transferencia perimetral; la variante con agujeros 
   assert.ok(Gt.portador.tapones.n > 0);
 });
 
-test("BX: interferencia en frío, montaje y caliente; tornillo de la pastilla fuera del camino del arrastre", () => {
+test("BX: interferencia en frío, montaje y caliente; pastilla sin tornillo cautiva entre la base y la mesa (rev. M)", () => {
   const U = G0.pastillas, f = U.ajuste;
   assert.ok(f.delta_min_20 >= -1e-9, "interferencia mínima a 20 °C ≥ 0");
-  assert.ok(f.holgura_frio <= P0.bx_c_sp - 0.2 + 1e-9, "holgura en frío ≤ holgura del agujero del tornillo − 0,2");
+  // rev. M (decisión del mandante 03-12-2026): sin tornillo; la retención es geométrica (encaje en el portador frente a la elevación libre)
+  assert.equal(U.tornillo, null); assert.equal(U.cabeza, null); assert.equal(U.agujero_tornillo, null); assert.equal(P0.bx_tor_sp, 0);
+  const RT = U.retencion; near(RT.encaje, G0.portador.t, 1e-12, "encaje = espesor del portador"); near(RT.elevacion_libre_max, U.h_p + P0.bx_tol_H, 1e-12);
+  assert.ok(RT.encaje_remanente >= G0.portador.t / 2, "encaje remanente ≥ ½ del encaje");
+  assert.ok(!A0.checks.some((c) => /^BX · Pastillas: (tornillo|el tornillo|cabeza del tornillo|engrane del tornillo)/.test(c.name)), "sin filas del tornillo de la pastilla");
+  const cv = A0.checks.find((c) => /^BX · Pastillas sin tornillo \(rev\. M\): cautividad/.test(c.name)); assert.ok(cv && cv.st === "ok" && cv.fu < 1, "cautividad " + (cv && cv.fu));
+  assert.match(f.montaje, /cautividad geométrica/);
+  // la variante con tornillo (rev. ≤ L) sigue reproducible con bx_tor_sp = 1
+  const G1 = BX.analyze(Object.assign({}, P0, { bx_tor_sp: 1 }), { noFEA: true }).bx;
+  assert.ok(G1.pastillas.tornillo && G1.pastillas.tornillo.d === P0.bx_d_sp); assert.ok(G1.pastillas.ajuste.holgura_frio <= P0.bx_c_sp - 0.2 + 1e-9, "con tornillo: holgura en frío ≤ holgura del agujero del tornillo − 0,2");
   assert.ok(f.eps_caliente <= P0.bx_eps_max / 100 + 1e-12);
   near(f.d_dil_caliente, (P0.bx_al_uh * 1e-6 - P0.bx_al_st * 1e-6) * (P0.T_ifc_max - P0.T_ref) * (U.lado || U.d), 1e-9, "Δd caliente con α_UHMW = 190×10⁻⁶");
 });
@@ -615,8 +624,11 @@ test("Revisión del juego de planos BX (README_BX §13.8): una letra por emisió
   const RK = RV.find((r) => r.letra === "K");
   assert.deepEqual([RK.letra, RK.fecha, RK.rev_calculo], ["K", "02-12-2026", "9j"], "emisión K: mesa sin ranuras (decisión del mandante 02-12-2026)");
   assert.match(RK.descripcion, /sin ranuras/); assert.match(RK.descripcion, /perímetro/); assert.match(RK.descripcion, /por un lado/);
-  assert.deepEqual([L.letra, L.fecha, L.rev_calculo], ["L", "02-12-2026", "9k"], "emisión L: refuerzo de esquina de 40 mm (sin stock de 45, mandante 02-12-2026)");
-  assert.match(L.descripcion, /550 × 550 × 40/); assert.match(L.descripcion, /BAS-047/); assert.match(L.descripcion, /eje E sin cambio/);
+  const RL = RV.find((r) => r.letra === "L");
+  assert.deepEqual([RL.letra, RL.fecha, RL.rev_calculo], ["L", "02-12-2026", "9k"], "emisión L: refuerzo de esquina de 40 mm (sin stock de 45, mandante 02-12-2026)");
+  assert.match(RL.descripcion, /550 × 550 × 40/); assert.match(RL.descripcion, /BAS-047/); assert.match(RL.descripcion, /eje E sin cambio/);
+  assert.deepEqual([L.letra, L.fecha, L.rev_calculo], ["M", "03-12-2026", "9l"], "emisión M: pastillas de UHMW sin tornillo (mandante 03-12-2026)");
+  assert.match(L.descripcion, /sin tornillo/); assert.match(L.descripcion, /cautivas/);
   const X = BX.exportBX(P0, A0);
   assert.equal(X.rev_planos, L.letra); assert.deepEqual(X.revisiones, RV.map((r) => Object.assign({}, r)));
   // el generador (cad/) no lleva letras fijas: la letra sale de geom.REV (TT300-C: «C») o de bx.revisiones (geom.set_rev) en el juego BX

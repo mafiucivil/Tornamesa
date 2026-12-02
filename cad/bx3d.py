@@ -86,7 +86,7 @@ def sitios(X):
     si la cabeza cabe con 3 mm de borde dentro del contorno recortado; si no, en el centroide de la pastilla (x, y del JSON)."""
     F = pforma(X)
     PAS = X["pastillas"]
-    dk = float(PAS["cabeza"]["d_k"])
+    dk = float((PAS.get("cabeza") or {}).get("d_k") or 0.0)   # rev. M: sin tornillo (cabeza None) → posición = centro del agujero
     out = []
     for q in PAS["lista"]:
         c = q.get("centro_agujero") or (q["x"], q["y"])
@@ -95,7 +95,7 @@ def sitios(X):
         sx, sy = hx, hy
         if rec:
             rr = math.hypot(hx, hy)
-            if min(rr - F["corona"][0], F["corona"][1] - rr) < dk / 2 + 3:
+            if dk > 0 and min(rr - F["corona"][0], F["corona"][1] - rr) < dk / 2 + 3:
                 sx, sy = float(q["x"]), float(q["y"])
         out.append(dict(q=q, hx=hx, hy=hy, rot=(porient(q, F) if F["sq"] else 0.0), rec=rec, f=float(q.get("fraccion", 1)), sx=sx, sy=sy))
     return out
@@ -152,8 +152,15 @@ def lay_disco(X):
     return SimpleNamespace(d_tor=float(T["d"]), dk=float(T["d_cabeza"]), dk_av=float(T["d_cabeza"]), d_clear=float(T["agujero_disco"]))
 
 
+def con_tornillo(X):
+    """True si las pastillas llevan tornillo de retención (rev. ≤ L o bx_tor_sp = 1); rev. M: sin tornillo."""
+    return bool(X["pastillas"].get("tornillo"))
+
+
 def lay_pastilla(X):
     Pp = X["pastillas"]
+    if not con_tornillo(X):
+        return None
     return SimpleNamespace(d_tor=float(Pp["tornillo"]["d"]), dk=float(Pp["cabeza"]["d_k"]), dk_av=float(Pp["cabeza"]["d_k"]), d_clear=float(Pp["agujero_tornillo"]))
 
 
@@ -202,7 +209,7 @@ def build(m, g, D, log):
     d_p, H = F["nom"], float(PAS["H"])
     ch_i, ch_s = _num(PAS["chaflan_inferior"], 0.0), _num(PAS["chaflan_superior"], 0.0)
     LP = lay_pastilla(X)
-    rec_p = float(PAS["cabeza"]["cara_superior_cabeza_bajo_cara"])
+    rec_p = float(PAS["cabeza"]["cara_superior_cabeza_bajo_cara"]) if LP else 0.0
     pk0 = perfil(F, d_p, H)                 # pastilla modelada con la medida del agujero (la interferencia se acota en su lámina)
     if ch_i > 0:
         pk0 = pk0.faces("<Z").edges().chamfer(ch_i)
@@ -214,21 +221,26 @@ def build(m, g, D, log):
         pk = pk0.rotate((0, 0, 0), (0, 0, 1), S_["rot"]).translate((S_["hx"], S_["hy"], tb))
         if S_["rec"]:
             pk = cq.Workplane("XY").newObject([pk.val().intersect(cor_p)])
-        pk = pk.cut(compound(csink_cut(LP, S_["sx"], S_["sy"], tb + H, rec_p, -1, H)))
+        if LP:
+            pk = pk.cut(compound(csink_cut(LP, S_["sx"], S_["sy"], tb + H, rec_p, -1, H)))
         pks.append(pk)
     fu = fab_row(g, "uhmw") or {}
     m.add(Part("int_bx_pastilla", "INT", "", f"Pastilla {F['forma']} {ptxt(F, F['pieza'], 2, pieza=True)} (agujero del portador {ptxt(F, d_p)}, interferencia {fm(F['delta'], 2)}) × {fm(H, 2)}, saliente {fm(PAS['h_p'], 2)}; "
-               f"avellanado para {PAS['tornillo']['designacion']}", compound(pks), int(PAS["n"]), PAS["material"], PAS.get("proceso") or fu.get("despues") or "", rho=1e-9,
+               + (f"avellanado para {PAS['tornillo']['designacion']}" if LP else "maciza, sin tornillo (rev. M): a presión y cautiva entre la base y la mesa"), compound(pks), int(PAS["n"]), PAS["material"], PAS.get("proceso") or fu.get("despues") or "", rho=1e-9,
                mass_override=float(PAS["masa_total"]), core="uhmw", color=(0.95, 0.95, 0.85), cert="Certificado del proveedor (EN 10204 3.1)", tratamiento="Sin tratamiento; no pintar",
                obs=f"Montaje: {PAS['ajuste']['montaje']}"))
     # tornillos de las pastillas (roscan en la base, taladro ciego)
-    TPp = PAS["tornillo"]
-    sp = [screw_solid(LP, S_["sx"], S_["sy"], tb + H, rec_p, -1, float(TPp["L"]))[0] for S_ in SI]
-    m.add(Part("int_bx_tor_pastilla", "INT", "", f"Tornillo {TPp['designacion']}, {TPp['n']} (uno por pastilla), roscado en la plancha base (taladro ciego {fm(TPp['taladro_ciego'], 0)}, rosca útil {fm(TPp['rosca_util'], 0)})",
+    TPp = PAS.get("tornillo")
+    if TPp:
+      sp = [screw_solid(LP, S_["sx"], S_["sy"], tb + H, rec_p, -1, float(TPp["L"]))[0] for S_ in SI]
+      m.add(Part("int_bx_tor_pastilla", "INT", "", f"Tornillo {TPp['designacion']}, {TPp['n']} (uno por pastilla), roscado en la plancha base (taladro ciego {fm(TPp['taladro_ciego'], 0)}, rosca útil {fm(TPp['rosca_util'], 0)})",
                compound(sp), int(TPp["n"]), _clase(TPp["designacion"]), "Comercial",
                in_core=False, comercial=True, catalogo=f"{TPp['designacion']} (código de catálogo: A DEFINIR POR CATÁLOGO)", color=(0.3, 0.3, 0.32),
                obs=f"Retención de la pastilla: {TPp['apriete']}"))
-    m.info["bx_holes_base"] = [(S_["sx"], S_["sy"]) for S_ in SI]
+      m.info["bx_holes_base"] = [(S_["sx"], S_["sy"]) for S_ in SI]
+    else:   # rev. M (cálculo 9l, decisión del mandante 03-12-2026): sin tornillos de las pastillas; su ítem (siguiente a la pastilla) y su código INT-020 no se reutilizan
+      m.pos_anulado_tras["int_bx_pastilla"] = 1
+      m.info.setdefault("items_anulados_por", {})["int_bx_pastilla"] = [("INT-020", "tornillo ISO 10642 M12 × 35 8.8 de las pastillas de las Rev. A a L (Rev. M: pastillas sin tornillo)")]
     if F["sq"] and F["r_esq"] > 0:
         m.get("int_bx_portador").radio_esquinas = F["r_esq"]
         m.get("int_bx_pastilla").radio_esquinas = F["r_esq"]
@@ -363,8 +375,8 @@ def holes(m):
             p_ = m.get(k_)
             p_.solid = p_.solid.cut(compound(lst))
             p_._vol = None
-    TPp = X["pastillas"]["tornillo"]
-    hb = [cyl(float(TPp["d"]) / 2, float(TPp["taladro_ciego"]) + 1, g.tb - float(TPp["taladro_ciego"]), x, y) for (x, y) in m.info.get("bx_holes_base") or []]
+    TPp = X["pastillas"].get("tornillo")
+    hb = [] if not TPp else [cyl(float(TPp["d"]) / 2, float(TPp["taladro_ciego"]) + 1, g.tb - float(TPp["taladro_ciego"]), x, y) for (x, y) in m.info.get("bx_holes_base") or []]
     if hb:
         b_ = m.get("base_plancha")
         b_.solid = b_.solid.cut(compound(hb))
