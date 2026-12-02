@@ -270,7 +270,7 @@ def tabla_indice(ctx, h, hojas):
     tot3 = sum(c_[1] for c_ in cols3)
     cols3 = [(a_, b_ * w3 / tot3, c_) for a_, b_, c_ in cols3]
     hh_, pd_ = T_MIN, 0.8
-    for h_try, p_try in ((T_S, 1.3), (2.75, 1.3), (T_MIN, 1.3), (T_MIN, 0.8), (T_MIN, 0.5), (T_MIN, 0.3)):     # letra de tabla densa; mínimo absoluto 2,5 mm (ISO 3098) y celdas compactas
+    for h_try, p_try in ((T_S, 1.3), (2.75, 1.3), (T_MIN, 1.3), (T_MIN, 0.8), (T_MIN, 0.5), (T_MIN, 0.3), (T_MIN, 0.15), (T_MIN, 0.0)):     # letra de tabla densa (rev. 9i: + 0,15 y 0 de relleno); mínimo absoluto 2,5 mm (ISO 3098) y celdas compactas
         sc_ = _Sh(h.fmt)
         _, lft = sc_.table(x, y, cols, rows, h=h_try, pad=p_try, ymin=ymin + 18, title=tit)
         _, lft2 = sc_.table(x + wc + 6, yR, cols, lft, h=h_try, pad=p_try, ymin=ymin + 18) if lft else (0, [])
@@ -606,6 +606,15 @@ def nest_items(ctx):
         if p.key.startswith("mesa_nervio"):
             Lr = lista.rib_len(ctx, p)                   # largo terminado del tramo; partida = terminado + 2 × 2 (misma partida que la lista de cortes)
             L.append((p.key, p.name, Lr + 4, g.hw + 4, P["t_rib"], p.qty, p.mass_unit))
+    TPn_ = __import__("modelo3d_tt300c").topo_mesa(g)
+    if TPn_:                             # rev. 9i (Rev. J): tramos rectos de A1/A2 anidados en plancha de 8; A3 cortada de plancha y cilindrada
+        for i_, c_ in enumerate(TPn_["cuerdas"]):
+            p_ = m.get(f"mesa_alma{i_}")
+            if p_:
+                L.append((p_.key, p_.name, float(c_["largo"]) + 4, g.hw + 4, P["t_web"], p_.qty, p_.mass_unit))
+        p_ = m.get(f"mesa_alma{len(TPn_['cuerdas'])}")
+        if p_:
+            L.append((p_.key, p_.name, float(TPn_["cilindro"]["desarrollo"]) + 20, g.hw, P["t_web"], 1, p_.mass_unit))
     if g.modo == 1:
         add("patin", "Patín (bloque)", KG["L_s"] + 10, P["w_s"] + KG["inset"] + 10, max(g.z_shoe, g.zc + P["dog_h"] / 2 + 10) - (g.zT0 + 1) + 10)
     # TT300-BX rev. 9f: el disco central MES-016 sale del recorte central de la plancha superior (dentro de su formato D_top × D_top): no se anida aparte

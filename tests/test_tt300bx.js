@@ -242,7 +242,7 @@ test("BX: mesa de plancha entera por nivel Ø2000 × 22 con los 28 agujeros Ø85
   const P1 = Object.assign({}, P0, { bx_mesa_entera: 0 }), A1 = BX.analyze(P1, { noFEA: true });
   assert.equal(row(/Mesa de plancha entera/, A1).length, 0); assert.equal(BX.exportBX(P1, A1).mesa.plancha_entera, false);
   assert.equal(A1.R.m.total, A0.R.m.total);
-  const k = (A) => A.checks.filter((c) => !/Mesa de plancha entera|J17[ab]|J19|BX · Disco central|Ranuras( de cierre)? J18|Tiras de respaldo J18|Destijer de los nervios del tramo 1/.test(c.name)).map((c) => c.grp + "|" + c.name.replace(/ \[TT300-BX rev\. 9c:[^\]]*\]$/, "") + "|" + c.fu + "|" + c.st).join("\n");   // rev. 9c: filas de las soldaduras de la mesa entera
+  const k = (A) => A.checks.filter((c) => !/Mesa de plancha entera|J17[ab]|J19|BX · Disco central|Ranuras( de cierre)? J18|Tiras de respaldo J18|Destijer de los nervios del tramo 1/.test(c.name)).map((c) => c.grp + "|" + c.name.replace(/ \[TT300-BX rev\. 9[a-z]:[^\]]*\]$/, "") + "|" + c.fu + "|" + c.st).join("\n");   // rev. 9c: filas de las soldaduras de la mesa entera
   assert.equal(k(A1), k(A0), "mismas filas y FU fuera de las de la mesa entera");
   assert.ok(!BX.design(P1).fabricacion.some((f) => /Planchas de la mesa/.test(f.pieza)));
   // espesores distintos con la plancha entera: fila geométrica que falla, error del validador y error claro al exportar
@@ -440,7 +440,7 @@ test("BX: análisis con FEA (mesa, flexión global, izaje con el portador) y esc
   [[/^Plancha superior: global \+ local/, 0.597], [/^Plancha inferior: global \+ local/, 0.401]]   /* rev. 9: 250 t (rev. 7–8: 0,692 / 0,465) */.forEach(([re, v]) => near(A.checks.find((c) => re.test(c.name)).fu, v, 0.006, String(re)));
   A.checks.filter((c) => /^Mesa/.test(c.grp) && c.kind === "fu" && isFinite(c.fu)).forEach((c) => assert.ok(c.fu <= (/^BX · Ranuras de cierre J18/.test(c.name) ? 1.0 : 0.9) + 1e-9, "mesa A36: " + c.name + " FU " + c.fu));   // rev. 9h: J18 con FU ≤ 1,00 y L mínimo (decisión del mandante 25-11-2026)
   // rev. 7c: la plancha entera (t_pr = t_top = t_bot) no cambia la FEA de la mesa: mismas FU con disco + anillo (bx_mesa_entera = 0)
-  const A1 = BX.analyze(Object.assign({}, P0, { bx_mesa_entera: 0 })), fm = (X) => X.checks.filter((c) => /^Mesa/.test(c.grp) && c.kind === "fu" && !c.bx).map((c) => c.name.replace(/ \[TT300-BX rev\. 9c:[^\]]*\]$/, "") + "|" + c.fu).join("\n");   // rev. 9c: sin las filas BX de las ranuras J18
+  const A1 = BX.analyze(Object.assign({}, P0, { bx_mesa_entera: 0 })), fm = (X) => X.checks.filter((c) => /^Mesa/.test(c.grp) && c.kind === "fu" && !c.bx).map((c) => c.name.replace(/ \[TT300-BX rev\. 9[a-z]:[^\]]*\]$/, "") + "|" + c.fu).join("\n");   // rev. 9c: sin las filas BX de las ranuras J18
   assert.equal(fm(A1), fm(A)); assert.equal(A1.verdict.fuMax, A.verdict.fuMax); assert.equal(A.verdict.estado_global, "CUMPLE");   // rev. 9b: p_ret 150 bar (README §13.6)
   const th = BX.thermal(P0, { T: [20, 80] });
   const b = th.alternativas[0], b80 = b.byT.find((x) => x.T === 80), b20 = b.byT.find((x) => x.T === 20);
@@ -453,8 +453,11 @@ test("BX: análisis con FEA (mesa, flexión global, izaje con el portador) y esc
   near(p80.cap, P0.p_uhmw * P0.kT_p_uh, 1e-9, "p_adm a 80 °C = k_p·p_adm");
 });
 
+// rev. 9i (Rev. J): las pruebas de la mesa de la rev. 9h se conservan con bx_mesa_cont = 0 (topología anterior: almas anulares y ranuras en la superior)
+const P9h = Object.assign({}, P0, { bx_mesa_cont: 0 }), A9h = BX.analyze(P9h, { noFEA: true });
+
 test("BX rev. 9g: soldaduras de la mesa cerrada (J14/J15 solo abajo, J18 unión en T a través de ranura 15 × L sin respaldo, no precalificada; J17a PJP, J17b por el agujero) y largo de J-E3…J-E5", () => {
-  const X = BX.exportBX(P0, A0), SM = X.mesa.soldaduras, RG = SM.ranuras, CB = SM.cubo;
+  const X = BX.exportBX(P9h, A9h), SM = X.mesa.soldaduras, RG = SM.ranuras, CB = SM.cubo;
   // rev. 9g (decisión del mandante 24-11-2026): ancho 15 < t + 8 = 30 → no precalificada; holgura 3,5 por lado; sin respaldo ni tiras
   assert.equal(RG.ancho, 15); assert.equal(RG.precalificada, false); assert.equal(RG.ancho_precal_min, P0.t_top + 8); assert.ok(RG.ancho < RG.ancho_precal_min);
   assert.equal(RG.holgura_lado, (15 - P0.t_web) / 2); assert.equal(RG.relleno, P0.t_top); assert.ok(!("tiras" in RG), "sin tiras de respaldo MES-015");
@@ -472,7 +475,7 @@ test("BX rev. 9g: soldaduras de la mesa cerrada (J14/J15 solo abajo, J18 unión 
   RG.almas.concat(RG.tramos.filter((q) => q.m > 1)).forEach((q) => assert.ok(q.paso >= 2 * q.L - 1e-9, q.elemento + ": separación ≥ 2L"));
   assert.ok(RG.sep_transversal >= 4 * RG.ancho - 1e-9, "separación transversal ≥ 4·ancho");
   assert.deepEqual([CB.J17a.S, CB.J17a.E, CB.J17a.z_refuerzo, CB.J17b.z], [11, 8, 8, 10]); assert.ok(CB.J17b.holgura_tapa >= 2); assert.ok(CB.destijer_cubo >= CB.destijer_req);
-  const A = BX.analyze(P0), rows = A.checks.filter((c) => c.bx && /J17[ab]|Ranuras( de cierre)? J18|Destijer de los nervios/.test(c.name) && !/J19|BX · Disco central/.test(c.name));   // rev. 9e: filas del disco central aparte
+  const A = BX.analyze(P9h), rows = A.checks.filter((c) => c.bx && /J17[ab]|Ranuras( de cierre)? J18|Destijer de los nervios/.test(c.name) && !/J19|BX · Disco central/.test(c.name));   // rev. 9e: filas del disco central aparte
   assert.equal(rows.length, 21); rows.forEach((c) => assert.ok(c.st === "ok" || c.st === "info" || (c.st === "warn" && /^BX · Ranuras de cierre J18/.test(c.name)), c.name + " FU " + c.fu));
   const tr = rows.filter((c) => /^BX · Ranuras de cierre J18 .*traspaso del corte horizontal/.test(c.name)); assert.equal(tr.length, 6);
   tr.forEach((c) => assert.ok(c.fu <= 1 + 1e-9, c.name + " FU " + c.fu));
@@ -494,7 +497,7 @@ test("BX rev. 9g: soldaduras de la mesa cerrada (J14/J15 solo abajo, J18 unión 
 });
 
 test("BX rev. 9f: disco central torneado Ø280 (MES-016) a escuadra sobre la cara del cubo, CJP J19 B-U4a con bisel en la plancha y respaldo = cubo; geometría, rango y filas", () => {
-  const X = BX.exportBX(P0, A0), SM = X.mesa.soldaduras, DC = SM.disco_central, RG = SM.ranuras, t = P0.t_top, rh = P0.D_hub / 2;
+  const X = BX.exportBX(P9h, A9h), SM = X.mesa.soldaduras, DC = SM.disco_central, RG = SM.ranuras, t = P0.t_top, rh = P0.D_hub / 2;
   assert.ok(DC && DC.ok); assert.equal(DC.rev, "9f");
   // rango calculado aparte: Ø rebaje + 2·20 ≤ D ≤ 2·(R_cubo − 6 − R); por defecto el menor (Ø280 < Ø300 del mandante)
   assert.equal(DC.D_min, P0.D_piv + 120 + 40); assert.equal(DC.D_max, 2 * (rh - 6 - 6)); assert.deepEqual([DC.D, DC.D_def, DC.D_min, DC.D_max], [280, 280, 280, 286]);
@@ -516,7 +519,7 @@ test("BX rev. 9f: disco central torneado Ø280 (MES-016) a escuadra sobre la car
   assert.ok(!/0,3 mm/.test(DC.torneado.razon), "sin valor de distorsión prometido"); assert.match(DC.motivo, /Ø280/);
   assert.equal(DC.junta.precalentamiento_t, (P0.D_hub - P0.D_piv - 30) / 2, "precalentamiento por la pared del cubo (fundida por la raíz)");
   // filas: J19 (CJP = metal base, q = H/(π·r) en el canto del disco), corte junto al agujero, 4 geométricas y 2 informativas; J17b sin cambio de FU
-  const A = BX.analyze(P0), rw = A.checks.filter((c) => c.bx && /J19|Disco central/.test(c.name));
+  const A = BX.analyze(P9h), rw = A.checks.filter((c) => c.bx && /J19|Disco central/.test(c.name));
   assert.equal(rw.length, 8); rw.forEach((c) => assert.ok(c.st === "ok" || (c.kind === "info" && c.st === "info"), c.name + " FU " + c.fu));
   const r19 = rw.find((c) => /^BX · Unión disco central–plancha superior J19/.test(c.name)), H = DC.H_kN;
   near(r19.dem, H * 1e3 / (Math.PI * DC.R_inf * t), 1e-12, "τ de J19"); near(r19.cap, P0.Fy / (P0.Nd * Math.sqrt(3)), 1e-12, "F_v BTH-1"); near(r19.fu, 0.202, 2e-3, "FU J19");
@@ -524,11 +527,40 @@ test("BX rev. 9f: disco central torneado Ø280 (MES-016) a escuadra sobre la car
   assert.equal(A.checks.filter((c) => /muesca .* aro de respaldo|aro de respaldo/.test(c.name)).length, 0, "sin filas del aro ni de la muesca");
   // diámetro del mandante fuera de rango: la fila geométrica falla (Ø300 no apoya entero en el cubo; Ø260 deja < 20 mm al rebaje)
   [300, 260].forEach((d) => {
-    const Pd = Object.assign({}, P0, { bx_D_disco: d }), Ad = BX.analyze(Pd, { noFEA: true });
+    const Pd = Object.assign({}, P9h, { bx_D_disco: d }), Ad = BX.analyze(Pd, { noFEA: true });
     assert.equal(Ad.checks.find((c) => /Disco central Ø\d+: diámetro dentro del rango/.test(c.name)).st, "fail", "Ø" + d);
   });
-  const P2 = Object.assign({}, P0, { bx_D_disco: 286 }), D2 = BX.exportBX(P2, BX.analyze(P2, { noFEA: true })).mesa.soldaduras.disco_central;
+  const P2 = Object.assign({}, P9h, { bx_D_disco: 286 }), D2 = BX.exportBX(P2, BX.analyze(P2, { noFEA: true })).mesa.soldaduras.disco_central;
   assert.equal(D2.D, 286); assert.equal(D2.cubo.margen, 6);
+});
+
+test("BX rev. 9i (Rev. J, cambio del mandante 01-12-2026): nervios continuos, A1/A2 en tramos rectos, A3 cilindrada; superior con filetes y cierre por la inferior con ranuras J18 (incluida la pared del cubo)", () => {
+  const X = BX.exportBX(P0, A0), SM = X.mesa.soldaduras, RG = SM.ranuras, CB = SM.cubo, TP = SM.topologia, N = P0.N_rib;
+  assert.equal(P0.bx_mesa_cont, 1, "por defecto la topología del mandante");
+  assert.equal(RG.plancha, "inferior"); assert.equal(RG.t_plancha, P0.t_bot); assert.equal(RG.relleno, P0.t_bot); assert.match(RG.ejecucion, /desde afuera/); assert.match(RG.ejecucion, /ANTES de soldar la lámina/);
+  // L mínimo por elemento con FU ≤ 1 (regla de la rev. 9h): A1/A2 rectas en cada vano, A3 curva, nervio por zonas, pared del cubo curva entre R128 y R155
+  assert.deepEqual(RG.almas.map((a) => [a.n, a.L, !!a.recta]), [[N, 30, true], [N, 30, true], [N, 45, false]]);
+  assert.deepEqual(RG.tramos.map((q) => [q.n, q.L]), [[7, 30], [14, 55], [14, 115]]);
+  assert.deepEqual([RG.cubo.n, RG.cubo.L, RG.cubo.r], [N, 30, (P0.D_hub / 2 + RG.cubo.r_agujero) / 2]); assert.ok(RG.cubo.borde_int >= 5 && RG.cubo.borde_ext >= 5);
+  assert.deepEqual([RG.n_total, RG.largo_total], [91, 4480]);
+  RG.almas.concat(RG.tramos, [RG.cubo]).forEach((e) => assert.ok(e.fu <= 1 + 1e-9, e.elemento + " FU " + e.fu));
+  RG.almas.filter((a) => a.recta).forEach((a) => { near(a.r_eje, a.r * Math.cos(Math.PI / N), 1e-9, a.elemento + " eje de la cuerda"); assert.ok(a.libre_nervio >= P0.w_web, a.elemento + " libre del nervio"); });
+  near(RG.cubo.F / RG.cubo.area, 0.335 * RG.cap, 0.002 * RG.cap, "J18 del cubo: τ = F/A_fusión");
+  // topología: nervio de una pieza, cuerdas, cilindro (ε = 50 t / R)
+  assert.equal(TP.nervio.una_pieza, true); assert.deepEqual([TP.nervio.r0, TP.nervio.r1], [P0.D_hub / 2 + 1, P0.R_rib - P0.t_web / 2 - 1]);
+  assert.deepEqual(TP.cuerdas.map((c) => [c.alma, c.n]), [["A1", N], ["A2", N]]); TP.cuerdas.forEach((c) => near(c.cuerda_ejes, 2 * c.r * Math.sin(Math.PI / N), 1e-9, c.alma));
+  near(TP.cuerdas[0].flecha, 7.52, 0.01, "A1"); near(TP.cuerdas[1].flecha, 14.79, 0.01, "A2");
+  near(TP.cilindro.eps_pct, 50 * P0.t_web / P0.R_rib, 1e-9, "ε"); assert.equal(TP.cilindro.costuras, 1); assert.match(TP.cilindro.costura, /B-U2/); assert.match(TP.cilindro.costura, /UT 100 %/);
+  // cubo: J17a pasa a filete del canto exterior a la plancha superior; destijer SUPERIOR del nervio
+  assert.equal(CB.cont, true); assert.match(CB.J17a.tipo, /^filete/); assert.ok(CB.J17a.z >= CB.J17a.z_min && CB.J17a.fu <= 1); assert.equal(CB.destijer_esquina, "superior"); assert.ok(CB.destijer_cubo >= CB.destijer_req);
+  assert.equal(SM.disco_central.ranura_tramo1, null, "sin ranuras en la plancha superior ni en el bisel de J19");
+  assert.equal(SM.secuencia.length, 6); assert.match(SM.secuencia[0], /boca abajo/);
+  // filas BX nuevas, todas cumplen
+  const A = BX.analyze(P0), ok = (re, n) => { const r = A.checks.filter((c) => c.bx && re.test(c.name)); assert.equal(r.length, n, String(re)); r.forEach((c) => assert.ok(c.st !== "fail" && (!isFinite(c.fu) || c.fu <= 1 + 1e-9), c.name + " FU " + c.fu)); return r; };
+  ok(/^BX · Filetes J14\/J15 .*plancha superior/, 1); ok(/^BX · Tramos rectos de A[12] .*J14c/, 2); ok(/^BX · Cilindro A3/, 1); ok(/^BX · Unión cubo–plancha superior J17a/, 2); ok(/^BX · Ranuras de cierre J18 sobre la pared del cubo/, 1);
+  assert.equal(A.checks.filter((c) => c.st === "fail").length, 0);
+  // bx_mesa_cont = 0 recupera la rev. 9h (ranuras en la superior, almas anulares)
+  const Xh = BX.exportBX(P9h, A9h); assert.equal(Xh.mesa.soldaduras.ranuras.plancha, "superior"); assert.ok(!Xh.mesa.soldaduras.topologia); assert.equal(Xh.mesa.soldaduras.ranuras.n_total, 70);
 });
 
 test("Revisión del juego de planos BX (README_BX §13.8): una letra por emisión, vigente = última; el JSON y el generador la usan en todas las láminas", () => {
@@ -552,8 +584,11 @@ test("Revisión del juego de planos BX (README_BX §13.8): una letra por emisió
   const RH = RV.find((r) => r.letra === "H");
   assert.deepEqual([RH.fecha, RH.rev_calculo], ["24-11-2026", "9g"], "emisión H: J18 de 15 × L sin respaldo (no precalificada), sin tiras MES-015 ni J18r");
   assert.match(RH.descripcion, /15 × L sin respaldo/); assert.match(RH.descripcion, /MES-015/); assert.match(RH.descripcion, /J18r/); assert.match(RH.descripcion, /MES-001/);
-  assert.deepEqual([L.letra, L.fecha, L.rev_calculo], ["I", "25-11-2026", "9h"], "emisión I: J18 con el largo mínimo por elemento (FU ≤ 1, con e); vertical por contacto");
-  assert.match(L.descripcion, /J18/); assert.match(L.descripcion, /3850/); assert.match(L.descripcion, /contacto/);
+  const RI = RV.find((r) => r.letra === "I");
+  assert.deepEqual([RI.fecha, RI.rev_calculo], ["25-11-2026", "9h"], "emisión I: J18 con el largo mínimo por elemento (FU ≤ 1, con e); vertical por contacto");
+  assert.match(RI.descripcion, /J18/); assert.match(RI.descripcion, /3850/); assert.match(RI.descripcion, /contacto/);
+  assert.deepEqual([L.letra, L.fecha, L.rev_calculo], ["J", "01-12-2026", "9i"], "emisión J: nervios continuos, A1/A2 en tramos rectos, A3 cilindrada; cierre por la plancha inferior (cambio del mandante 01-12-2026)");
+  assert.match(L.descripcion, /nervios continuos/); assert.match(L.descripcion, /plancha inferior/); assert.match(L.descripcion, /J18/);
   const X = BX.exportBX(P0, A0);
   assert.equal(X.rev_planos, L.letra); assert.deepEqual(X.revisiones, RV.map((r) => Object.assign({}, r)));
   // el generador (cad/) no lleva letras fijas: la letra sale de geom.REV (TT300-C: «C») o de bx.revisiones (geom.set_rev) en el juego BX

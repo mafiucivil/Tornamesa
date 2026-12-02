@@ -595,7 +595,7 @@ def sheet_bom(ctx):
             blocks.append(cur)
         cur[1].extend(hojas_base.bom_rows_part(ctx, p, dpart))
         for k_ in range(int((getattr(ctx.m, "pos_anulado_tras", None) or {}).get(p.key, 0))):    # TT300-BX rev. 9g: ítem anulado (no se reutiliza ni se renumera)
-            cod_, txt_ = (ctx.m.info.get("items_anulados") or [("—", "ítem anulado")])[k_]
+            cod_, txt_ = (((ctx.m.info.get("items_anulados_por") or {}).get(p.key)) or ctx.m.info.get("items_anulados") or [("—", "ítem anulado")])[k_]
             cur[1].append([str(p.pos + 1 + k_), cod_, f"ANULADO: {txt_}; el número de ítem no se reutiliza y los demás no se renumeran", "—", "—", "—", "—", "—", "", "—"])
     ext = [["—", "—", d, str(q), e, "Comercial", "—", "—", cat, "GEN-008"] for (d, q, e, cat) in lista.extras(ctx)]
     blocks.append(("COMERCIAL", ext))
@@ -817,7 +817,11 @@ def pasos(ctx):
                          f"Base entera al ras sobre la losa; cantos exteriores al ras ±1; contacto ≤ 1 mm; {', '.join(w['id'] for w in jI)}: VT 100 % + MT de tapones y PJP", "Prensa o sargentos, galgas, MT", insp("Refuerzos de esquina")])
     S.append(("1. BASE SOLDADA", ["base_plancha"], [k for k in G["base"] if k != "base_plancha"], (0, 0, 250), None, rows1, dict(mark=["base_plancha"])))
     S.append(("2. MESA SOLDADA", ["mesa_plancha_inf"], [k for k in G["mesa"] if k != "mesa_plancha_inf"], (0, 0, 350), None, [
-        [pq(*G["mesa"]), (f"Armar sobre la plancha inferior ENTERA Ø{f(2 * g.Rt)} × {fm(g.tbo, 0)} (con los {g.N_pin} agujeros pretaladrados Ø80): cubo, almas y nervios; cerrar con la plancha superior ENTERA Ø{f(2 * g.Rt)} × {fm(g.tt, 0)}, agujeros alineados con pasadores-guía; soldar (GEN-007); sin anillos ni empalmes"
+        [pq(*G["mesa"]), (((f"Rev. J (cambio del mandante 01-12-2026): armar sobre la plancha SUPERIOR ENTERA Ø{f(2 * g.Rt)} × {fm(g.tt, 0)} boca abajo (agujeros pretaladrados Ø80; disco central en su agujero): cubo, {int(P['N_rib'])} nervios CONTINUOS, "
+                           f"tramos rectos de A1/A2 y cilindro A3; filetes por dentro a ambos costados (J14, J15, J14c, J15b, J15c, J16, J17a), SIN ranuras en la superior; cerrar con la plancha INFERIOR ENTERA Ø{f(2 * g.Rt)} × {fm(g.tbo, 0)} "
+                           f"apretada contra los cantos (≤ 1 mm) y soldar sus ranuras J18 desde afuera; voltear: J19 y J17b; esmerilar J18 a ras (GEN-007)")
+                          if __import__("modelo3d_tt300c").topo_mesa(g) else
+                          f"Armar sobre la plancha inferior ENTERA Ø{f(2 * g.Rt)} × {fm(g.tbo, 0)} (con los {g.N_pin} agujeros pretaladrados Ø80): cubo, almas y nervios; cerrar con la plancha superior ENTERA Ø{f(2 * g.Rt)} × {fm(g.tt, 0)}, agujeros alineados con pasadores-guía; soldar (GEN-007); sin anillos ni empalmes")
                           if g.mesa_entera else f"Armar sobre la plancha inferior ({fm(g.tbo + 3, 0)}): cubo, almas, nervios, anillo inferior en {fm(g.tpr + 3, 0)} y anillo superior ya planeado a {fm(g.tpr, 0)}; cerrar con la plancha superior; soldar (GEN-007)"),
          f"Altura {f(g.hd)} ±0,5; posición angular de nervios ±0,1°", "Plantilla angular", insp("cara inferior de la mesa")],
         ["—", (f"Alivio; planear la cara inferior (remoción mínima, plancha ≥ {fm(g.tbo, 0)}); mandrinar/escariar EN LÍNEA las dos planchas: {g.N_pin} × Ø{f(g.d_pin)} H7 en PCD Ø{f(2 * g.R_pin)}; y el cubo Ø{f(g.d_bush)} H7" if g.mesa_entera else
@@ -1193,7 +1197,8 @@ def sheet_mesa_conj1(ctx):
     rs = ctx.sh(*[k + "_R" for k in ks])
     c.vs("corte", rs, "front", cut=CUT_Y, lv=(1, 2, 2, 1), mat={k + "_R": ctx.mat[k] for k in ks}, hs=0.7, title="CORTE POR UN PASADOR (plano a %s° del eje x)" % fm(a0, 3), w=1.2,
          auto=dict(on=[k + "_R" for k in ks if k in ("mesa_anillo_inf", "mesa_anillo_sup", "mesa_plancha_sup", "mesa_plancha_inf", "mesa_cubo")], tol={}, maxn=9))
-    c.tail(ks, [], compact=False, notes=["Despiece y tabla de soldaduras del subconjunto: CON-009 (no se repiten aquí); programa completo en GEN-007.", "Masa del rótulo: mesa soldada / con pasadores y pernos (para izar la mesa, la segunda).",f"Armado sobre la plancha inferior: cubo, almas (R {', '.join(f(x) for x in D['almas'])}), {int(P['N_rib'])} nervios por tramo, {'' if g.mesa_entera else 'anillos y '}plancha superior; cerrar con la superior en último lugar.",
+    c.tail(ks, [], compact=False, notes=["Despiece y tabla de soldaduras del subconjunto: CON-009 (no se repiten aquí); programa completo en GEN-007.", "Masa del rótulo: mesa soldada / con pasadores y pernos (para izar la mesa, la segunda).",(f"Rev. J (cambio del mandante 01-12-2026): armado sobre la plancha SUPERIOR boca abajo: cubo, {int(P['N_rib'])} nervios continuos, tramos rectos de A1/A2 (R {', '.join(f(x) for x in D['almas'][:2])}) y cilindro A3 (R {f(D['almas'][-1])}), filetes por dentro; cerrar con la plancha INFERIOR en último lugar (ranuras J18 desde afuera, MES-003)."
+                                 if __import__("modelo3d_tt300c").topo_mesa(g) else f"Armado sobre la plancha inferior: cubo, almas (R {', '.join(f(x) for x in D['almas'])}), {int(P['N_rib'])} nervios por tramo, {'' if g.mesa_entera else 'anillos y '}plancha superior; cerrar con la superior en último lugar."),
                      f"{g.N_pin} agujeros Ø{f(g.d_pin)} H7 en PCD Ø{f(2 * g.R_pin)}: mandrinar en línea con la mesa armada y aliviada (ver {(_cc_(ctx, 'mesa_plancha_sup') + ' / ' + _cc_(ctx, 'mesa_plancha_inf')) if g.mesa_entera else 'MES-002/004'} y tabla de pasadores en CON-009).",
                      f"Cubo H7 Ø{f(g.d_bush)} y rebaje del collar Ø{f(g.Drb)}: mandrinar después de aliviar; cara inferior planeada (planitud 0,20)."])
     c.build()
@@ -1228,7 +1233,8 @@ def sheet_mesa_conj2(ctx):
     c.vs("cc", kc, "front", cut=CUT_Y, center=(g.D_boss / 2, 0, g.tb + 20), win=(-70, -45, 60, g.h_boss + 70), lv=(1, 1, 1, 1), draw=cc, mat=mats(ctx, kc), hs=0.3, maxs=2.0, title="REBAJE DEL COLLAR: HOLGURAS (detalle)", auto=False, w=1.0)
     # TT300-BX: la lámina soldada a la plancha inferior (J30, J34…J36) va en el conjunto de la interfaz (CON-012) y en su lámina, no en la mesa
     # rev. 9e/9f: la CJP J19 del disco central va en MES-016/MES-001, CON-011 y GEN-007 (la lámina no admite más filas)
-    jn = [w["id"] for w in ctx.welds if ("MES" in w["piezas"] or "INT tope mesa" in w["piezas"]) and not (g.opt == 4 and w["id"] in ("J30", "J34", "J35", "J36", "J19"))]
+    jn = [w["id"] for w in ctx.welds if ("MES" in w["piezas"] or "INT tope mesa" in w["piezas"]) and not (g.opt == 4 and w["id"] in ("J30", "J34", "J35", "J36", "J19"))
+          and not (__import__("modelo3d_tt300c").topo_mesa(g) and w["id"] in ("J14c", "J15c", "J16"))]   # rev. 9i: en MES-005…008 y GEN-007 (la lámina no admite más filas)
     for i, wid in enumerate([w["id"] for w in ctx.welds if "MES" in w["piezas"]][:3]):
         add_prep(c, f"dj{i}", ctx.weld_by_id(wid), t1=g.tpr)
     rows = []
@@ -1239,15 +1245,20 @@ def sheet_mesa_conj2(ctx):
     rows2 = [rows[i] + (rows[i + half] if i + half < len(rows) else ["", "", "", ""]) for i in range(half)]
     c.table_block("POSICIÓN DE LOS PASADORES (PCD Ø%s, paso %s°, arranque %s°)" % (f(2 * g.R_pin), fm(360 / g.N_pin, 3), fm(D["pasadores"][0], 3)),
                   [("N°", 9, "C"), ("Ángulo", 22, "R"), ("x [mm]", 22, "R"), ("y [mm]", 22, "R"), ("N°", 9, "C"), ("Ángulo", 22, "R"), ("x [mm]", 22, "R"), ("y [mm]", 22, "R")], rows2)
-    c.tail(ks, jn, ["Los nervios se cortan entre almas; las almas son continuas; 1 empalme por alma entre nervios.", "Masa del rótulo: mesa soldada / con pasadores y pernos.", f"Holguras del collar: radial {fm(g.c_boss_r, 0)} mm y axial {fm(g.c_boss_a, 0)} mm (del cálculo); el cubo gira sin tocar el collar.",
+    TPc_ = __import__("modelo3d_tt300c").topo_mesa(g)
+    c.tail(ks, jn, [("Rev. J (cambio del mandante 01-12-2026): nervios CONTINUOS del cubo al cilindro A3; A1/A2 en tramos rectos intercostales soldados a los costados de los nervios; A3 de placa cilindrada con 1 costura CJP (J16)."
+                     if TPc_ else "Los nervios se cortan entre almas; las almas son continuas; 1 empalme por alma entre nervios."), "Masa del rótulo: mesa soldada / con pasadores y pernos.", f"Holguras del collar: radial {fm(g.c_boss_r, 0)} mm y axial {fm(g.c_boss_a, 0)} mm (del cálculo); el cubo gira sin tocar el collar.",
                     f"Tabla de pasadores: ángulos desde +x, sentido antihorario; PCD Ø{f(2 * g.R_pin)} y ángulos teóricamente exactos; agujeros en posición Ø0,3 respecto del eje de la mesa ({(_cc_(ctx, 'mesa_plancha_sup') + ' / ' + _cc_(ctx, 'mesa_plancha_inf')) if g.mesa_entera else 'MES-002'}).",
                     f"Mesa armada (datum A = cara inferior planeada): cara superior paralela a A dentro de 0,5; agujeros Ø{f(g.d_pin)} H7 de {'las planchas enteras' if g.mesa_entera else 'los anillos'} superior e inferior coaxiales Ø0,05 (eje común, mandrinado en línea).",
                     *([f"Mesa de plancha entera (TT300-BX rev. 7c, decisión del mandante 19-11-2026): planchas superior ({_cc_(ctx, 'mesa_plancha_sup')}) e inferior ({_cc_(ctx, 'mesa_plancha_inf')}) de una pieza Ø{f(2 * g.Rt)} × {fm(g.tt, 0)} con los {g.N_pin} agujeros de los pasadores; "
                        f"sin anillos de pasadores, sin empalmes CJP de segmentos y sin uniones plancha–anillo. Después del alivio se planea la cara inferior con remoción mínima (plancha ≥ {fm(g.tbo, 0)}) y se mandrinan/escarían los agujeros en línea."] if g.mesa_entera else
                       [f"Secuencia de espesores (N-03): anillos de partida {fm(g.tpr + 3, 0)} con los empalmes soldados en la partida; MES-002 planeado a {fm(g.tpr, 0)} antes de soldarlo a la plancha superior (t = {fm(g.tt, 0)} / {fm(g.tpr, 0)}); "
                        f"MES-004 soldado en {fm(g.tpr + 3, 0)} a la plancha inferior de {fm(g.tbo + 3, 0)} (caras inferiores a ras); después del alivio se planea la cara inferior de la mesa 3 mm: plancha {fm(g.tbo, 0)} y anillo {fm(g.tpr, 0)}."]),
-                    *([f"Celdas cerradas (TT300-BX rev. 9c): almas y nervios se sueldan SOLO a la plancha inferior y al cubo; la plancha superior va por las ranuras J18 (unión en T a través de ranura 15 × L, sin respaldo) y el cubo por J17a (desde arriba, antes de cerrar) y J17b (por el agujero central, con la mesa cerrada). "
-                       + " ".join((((g.bx or {}).get("mesa") or {}).get("soldaduras") or {}).get("secuencia") or [])] if (g.opt == 4 and g.mesa_entera and (((g.bx or {}).get("mesa") or {}).get("soldaduras"))) else [])])
+                    *([(f"Celdas cerradas (TT300-BX rev. 9i, Rev. J): nervios, tramos rectos, cilindro y cubo se sueldan con filetes por ambos costados SOLO a la plancha SUPERIOR (base del armado, sin ranuras ni destajes) y entre sí; la plancha INFERIOR cierra la mesa por las ranuras J18 desde afuera "
+                        f"(unión en T a través de ranura 15 × L, sin respaldo, rectas y curvas; incluida la pared del cubo) y el cubo va con J17a (por dentro, antes de cerrar) y J17b (por el agujero central, con la mesa cerrada). " if TPc_ else
+                        f"Celdas cerradas (TT300-BX rev. 9c): almas y nervios se sueldan SOLO a la plancha inferior y al cubo; la plancha superior va por las ranuras J18 (unión en T a través de ranura 15 × L, sin respaldo) y el cubo por J17a (desde arriba, antes de cerrar) y J17b (por el agujero central, con la mesa cerrada). ")
+                       
+                       + ("Secuencia completa en GEN-014; J14c, J15c y J16 en MES-005…008 y GEN-007." if TPc_ else " ".join((((g.bx or {}).get("mesa") or {}).get("soldaduras") or {}).get("secuencia") or []))] if (g.opt == 4 and g.mesa_entera and (((g.bx or {}).get("mesa") or {}).get("soldaduras"))) else [])])
     c.build()
     return c.h
 

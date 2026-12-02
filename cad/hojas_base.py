@@ -539,6 +539,8 @@ def _welds_mesa_bx(ctx, add, add_n, SM, W_):
     sc = lambda k: ctx.code(k).replace(CODE + "-", "").replace("-" + REV, "") if ctx.m.get(k) else k
     cI, cS, cH = sc("mesa_plancha_inf"), sc("mesa_plancha_sup"), sc("mesa_cubo")
     RG, CB = SM.get("ranuras") or {}, SM.get("cubo") or {}
+    if SM.get("topologia") and CB.get("cont"):
+        return _welds_mesa_cont(ctx, add, SM, W_, byid, sc)
     t_hub = (P["D_hub"] - g.d_bush) / 2
     rin = D["almas"]
     N, n_tr = int(P["N_rib"]), len(D["almas"])
@@ -620,6 +622,111 @@ def _welds_mesa_bx(ctx, add, add_n, SM, W_):
         _welds_disco_central(ctx, add, W_, DC, sc, byid)
 
 
+def _welds_mesa_cont(ctx, add, SM, W_, byid, sc):
+    """TT300-BX rev. 9i (Rev. J, cambio del mandante 01-12-2026): nervios CONTINUOS del cubo al cilindro A3, almas A1/A2 en tramos rectos intercostales
+    y A3 de placa cilindrada. La mesa se arma sobre la plancha SUPERIOR boca abajo: J14/J15 son filetes a ambos costados contra ella (sin ranuras ni
+    destajes en la superior); J14c (extremos de los tramos rectos contra los costados de los nervios), J15b (nervio–cubo), J15c (nervio–cilindro); J16 =
+    costura vertical CJP B-U2 del cilindro; J17a = filete del canto exterior del cubo a la plancha superior (por dentro, antes de cerrar); la plancha
+    INFERIOR cierra la mesa con las ranuras J18 desde afuera (tabla de MES-003), incluidas 14 ranuras curvas sobre la pared del cubo. Todo del JSON."""
+    P, g = ctx.P, ctx.g
+    TP, RG, CB = SM["topologia"], SM.get("ranuras") or {}, SM.get("cubo") or {}
+    cI, cS, cH = sc("mesa_plancha_inf"), sc("mesa_plancha_sup"), sc("mesa_cubo")
+    cu = TP["cuerdas"]
+    cA = [sc(f"mesa_alma{k}") for k in range(len(cu))]
+    cC, cN = sc(f"mesa_alma{len(cu)}"), sc("mesa_nervio0")
+    N, hw, zw = int(P["N_rib"]), float(g.hw), float(P["w_web"])
+    t_hub = (P["D_hub"] - g.d_bush) / 2
+    zmin_ = fillet_min(min(P["t_web"], g.tt))
+    org = f"calculado (núcleo BX rev. 9i: filas «Filetes J14/J15 … plancha superior» y «Tramos rectos … J14c»); mín. AWS D1.1:2020 T. 7.7 / AISC 360-22 T. J2.4 (parte más delgada) = {fm(zmin_, 0)}; §J2.2b no aplica (filete en T)"
+    NV, CI = TP["nervio"], TP["cilindro"]
+    L_cu = sum(int(c["n"]) * float(c["largo"]) for c in cu)
+    w = byid.get("J14")
+    if w:
+        w.update(desc="Tramos rectos A1/A2 y cilindro A3 – plancha superior", piezas=f"{', '.join(cA)}, {cC} / {cS}",
+                 tipo="Filete en T, ambos costados, continuo, SOLO a la plancha superior (armado boca abajo, por dentro); la inferior: J18",
+                 len_total=2 * L_cu + 2 * 2 * math.pi * float(CI["r"]), t_pre=float(max(P["t_web"], g.tt)), origen=org)
+    w = byid.get("J15")
+    if w:
+        w.update(desc="Nervios continuos – plancha superior", piezas=f"{cN} / {cS}",
+                 tipo="Filete en T, ambos costados, continuo, SOLO a la plancha superior (sin destajes en la plancha; nervio de una pieza); la inferior: J18",
+                 len_total=N * 2 * float(NV["largo"]), t_pre=float(max(P["t_rib"], g.tt)), origen=org)
+        i0 = W_.index(w) + 1
+        j14c = add("Tramos rectos A1/A2 – costados de los nervios (extremos)", f"{', '.join(cA)} / {cN}",
+                   f"Filete en T, ambos lados, vertical (3F) en cada extremo oblicuo ({fm(cu[0]['angulo_extremo'], 1)}° fuera de escuadra) del tramo recto contra el costado del nervio continuo ({sum(int(c['n']) for c in cu)} tramos)", "fillet",
+                   core=(zw, org), t=P["t_web"], t_pre=float(max(P["t_web"], P["t_rib"])), len_total=sum(int(c["n"]) for c in cu) * 2 * 2 * hw, wps=7, end="VT 100 % · MT 100 %",
+                   other=dict(kind="fillet", size=f"z{fm(zw, 0)}"), jid="J14c",
+                   nota="Ángulo diedro ≈ 77° (lado agudo) / 103° (lado obtuso): filete en T dentro de 60°–135° (AWS D1.1:2020 cl. 5.4 / Fig. 5.4, a confirmar en la edición vigente); en el lado agudo el tamaño se mide como cateto efectivo")
+        j15b = add("Nervios continuos – cubo (extremo interior)", f"{cN} / {cH}", f"Filete en T, ambos lados, vertical (3F) en el extremo interior de cada nervio contra la cara del cubo ({N} nervios)", "fillet",
+                   core=(zw, f"calculado (memoria, soldadura de almas y nervios); mín. AWS D1.1:2020 Tabla 7.7 / AISC 360-22 Tabla J2.4 por la parte más delgada = {fm(fillet_min(P['t_rib']), 0)}"),
+                   t=P["t_rib"], t_pre=t_hub, len_total=N * 2 * hw, wps=7, end="VT 100 % · MT 100 %", other=dict(kind="fillet", size=f"z{fm(zw, 0)}"), jid="J15b",
+                   nota=f"precalentamiento por la parte más gruesa: pared del cubo de {fm(t_hub, 0)} mm (AWS D1.1:2020 Tabla 5.8)")
+        j15c = add("Nervios continuos – cilindro A3 (extremo exterior)", f"{cN} / {cC}", f"Filete en T, ambos lados, vertical (3F) en el extremo exterior de cada nervio contra la cara interior del cilindro ({N} nervios)", "fillet",
+                   core=(zw, org), t=P["t_rib"], t_pre=float(max(P["t_rib"], P["t_web"])), len_total=N * 2 * hw, wps=7, end="VT 100 % · MT 100 %", other=dict(kind="fillet", size=f"z{fm(zw, 0)}"), jid="J15c")
+        for j_ in (j14c, j15b, j15c):
+            W_.remove(j_)
+        for k_, j_ in enumerate((j15b, j15c)):
+            W_.insert(i0 + k_, j_)
+        W_.insert(W_.index(byid["J14"]) + 1 if byid.get("J14") in W_ else i0, j14c)
+    w = byid.get("J16")
+    if w:
+        w.update(desc="Costura vertical del cilindro A3 (placa cilindrada)", piezas=cC,
+                 tipo="A tope en V simple 60°, CJP precalificada B-U2 soldada por ambos lados con resanado (1 costura, al centro de un vano entre nervios); esmerilada a ras por dentro y por fuera",
+                 prep="V 60°, abertura de raíz R = 0–3, talón f = 0–3; resanado de la raíz hasta metal sano por el reverso", prep_txt="60°", backing=None, backing_txt=None, sin_respaldo=True, des="B-U2",
+                 det=dict(ang=60.0, root=3.0, face=2.0), len_total=hw * int(CI["costuras"]), end="VT 100 % · UT 100 %",
+                 fam_txt="Ranura en V simple 60° a tope, sin respaldo, soldada por ambos lados con resanado, penetración completa (CJP): AWS D1.1:2020 Figura 5.1, B-U2 (SMAW; con GMAW/FCAW, B-U2-GF; verificar en la edición vigente)",
+                 pasadas_txt=f"{w['pasadas']} (lado 1 + resanado + lado 2)", nota=f"{CI['costura']}. ε de conformado {fm(CI['eps_pct'], 2)} % ≤ {fm(CI['eps_lim'], 0)} %: sin tratamiento térmico (ASME VIII UCS-79 como referencia)")
+    A_ = CB.get("J17a")
+    w = byid.get("J17a")
+    if w and A_:
+        z_ = float(A_["z"])
+        o_ = f"núcleo BX (bx.mesa.soldaduras.cubo.J17a: FU {fm(A_['fu'], 3)} con H = {fm(CB['H_kN'], 1)} kN; {A_['norma']})"
+        w.update(desc="Cubo – plancha superior (filete del canto exterior del cubo, por dentro)", piezas=f"{cH} / {cS}", sym="fillet", groove=False,
+                 tipo=f"Filete en T z{fm(z_, 0)} todo alrededor del canto exterior del cubo (Ø{fm(2 * A_['r'], 0)}) contra la cara interior de la plancha superior; por dentro, con la mesa abierta, antes de cerrar con la plancha inferior",
+                 prep="Sin preparación", prep_txt="", t=float(g.tt), z=z_, a=round(z_ * 0.7071, 1), size_txt=f"z{fm(z_, 0)}", garganta=f"a = {fm(z_ * 0.7071, 1)}", cateto=f"z = {fm(z_, 0)}",
+                 pasadas=passes(z=z_), origen=o_, t_pre=t_hub, en_T=False, contorno=True, end="VT 100 % · MT 100 %", len_total=float(A_["largo"]),
+                 nota=f"Acceso: {A_['acceso']}. Destijer superior {fm(CB['destijer_cubo'], 0)}×{fm(CB['destijer_cubo'], 0)} de los nervios contra el cubo (libra el cordón). {o_}",
+                 other=dict(kind="fillet", size=f"z{fm(z_, 0)}"))
+        for k_ in ("txt_corto", "t_alma", "en_T_pjp", "pjp", "refuerzo", "no_backing"):
+            w.pop(k_, None)
+    B_ = CB.get("J17b")
+    w = byid.get("J17b")
+    if w and B_:
+        zb = float(B_["z"])
+        o_ = f"núcleo BX (bx.mesa.soldaduras.cubo.J17b: FU {fm(B_['fu'], 3)} con H = {fm(CB['H_kN'], 1)} kN; {B_['norma']})"
+        cD_ = sc("mesa_disco") if ctx.m.get("mesa_disco") else None
+        w.update(desc=(f"Cubo – disco central (filete en el agujero Ø{fm(2 * B_['r'], 0)} del disco, sobre la cara del cubo)" if cD_ else f"Cubo – plancha superior (filete en el agujero central Ø{fm(2 * B_['r'], 0)})"),
+                 piezas=f"{cH} / {cD_ or cS}", sym="fillet", groove=False,
+                 tipo=f"Filete z{fm(zb, 0)} todo alrededor en el borde del agujero central Ø{fm(2 * B_['r'], 0)} {'del disco central (después de J19)' if cD_ else 'de la plancha superior'}, sobre la cara superior del cubo; desde arriba con la mesa cerrada y volteada",
+                 prep="Sin preparación", prep_txt="", t=float(g.tt), z=zb, a=round(zb * 0.7071, 1), size_txt=f"z{fm(zb, 0)}", garganta=f"a = {fm(zb * 0.7071, 1)}", cateto=f"z = {fm(zb, 0)}", pasadas=passes(z=zb),
+                 origen=o_, t_pre=t_hub, en_T=False, contorno=True, end="VT 100 % · MT 100 %", len_total=float(B_["largo"]), nota=f"Acceso: {B_['acceso']}; holgura del cordón a la tapa retenedora {fm(B_['holgura_tapa'], 1)} mm. {o_}",
+                 filete_agujero=dict(z=zb, t=float(g.tt), tw=float(B_["t_pared"]), r=float(B_["r"]), en_disco=bool(B_.get("en_disco") and ctx.m.get("mesa_disco"))), other=None)
+        w.pop("txt_corto", None)
+        w.pop("t_alma", None)
+    w = byid.get("J18")
+    if w and RG:
+        Wd, fl, n = float(RG["ancho"]), float(RG["relleno"]), int(RG["n_total"])
+        els = RG["almas"] + RG["tramos"] + ([RG["cubo"]] if RG.get("cubo") else [])
+        Ls_ = sorted({float(q["L"]) for q in els})
+        Ltx = " / ".join(fm(x, 0) for x in Ls_)
+        hg_ = float(RG["holgura_lado"])
+        w.update(desc="Cierre de la plancha INFERIOR desde afuera: unión en T a través de ranura sobre nervios, tramos rectos, cilindro A3 y pared del cubo, sin respaldo, NO PRECALIFICADA",
+                 piezas=f"{cI} / {cN}, {', '.join(cA)}, {cC}, {cH}",
+                 tipo=f"Ranura {fm(Wd, 0)} × L (L = {Ltx} según el elemento, tabla de {cI}), extremos semicirculares R{fm(Wd / 2, 1)}, centrada en el canto del atiesador de {fm(RG['t_alma'], 0)} ({fm(hg_, 1)} por lado; en el cubo, sobre la pared), sin respaldo; relleno completo {fm(fl, 0)} fundido al canto y a las dos paredes, esmerilado a ras ({n} ranuras)",
+                 prep=f"Ranura pasante de {fm(Wd, 0)} (< t + 8 = {fm(g.tbo + 8, 0)}: no precalificada) cortada antes de montar (plasma, ISO 9013 clase 3), eje sobre el eje del atiesador ±1 (rectas sobre nervios y tramos rectos, curvas sobre el cilindro y el cubo); sin respaldo; paredes y canto a metal brillante",
+                 no_backing=True, backing=None, backing_txt=None, t=fl, t_pre=float(max(g.tbo, t_hub)),
+                 len_total=float(RG["largo_total"]), size_txt=f"c{fm(Wd, 0)}", len_txt=f"{n} × L (tabla)", garganta=f"penetración en ranura {fm(Wd, 0)} × L, relleno {fm(fl, 0)} (fusión al canto t = {fm(RG['t_alma'], 0)} y a 2 paredes de {fm(fl, 0)})", cateto="—",
+                 origen="núcleo BX (bx.mesa.soldaduras.ranuras; rev. 9i: en la plancha INFERIOR, regla 25-11: L mínimo por elemento con FU ≤ 1, L ≥ 30; carga vertical por contacto)", nivel=RG.get("nivel", "ISO 5817-C"), end="VT 100 % · MT 100 %",
+                 nota=f"Ranuras no modeladas en 3D; dibujadas en la planta de {cI} con su tabla. {RG.get('ejecucion', '')}. {RG.get('calificacion', '')}; UT no practicable",
+                 slot=dict(w=Wd, L=float(RG.get("L_max_usado") or RG["L"]), t=float(g.tbo), pitch=float(RG["paso_objetivo"]), tw=float(P["t_web"]), sin_respaldo=True, holgura=hg_, L_txt=Ltx),
+                 fam_txt=(f"Unión en T a través de ranura {fm(Wd, 0)} × L sin respaldo (penetración en ranura, relleno completo {fm(fl, 0)}, a ras), plana desde afuera; NO PRECALIFICADA (ancho < t + 8): "
+                          "CALIFICAR POR ENSAYO (cl. 6, PQR; probeta de la misma geometría con macroataque)"),
+                 pasadas_txt=f"{max(2, math.ceil(fl / 4.0))} capas (relleno completo)", wps_ensayo=True, wps_al_final=True)
+        w["wps_n"] = 0
+    DC = SM.get("disco_central") or {}
+    if DC.get("ok") and ctx.m.get("mesa_disco"):
+        _welds_disco_central(ctx, add, W_, DC, sc, byid)
+
+
 def _welds_disco_central(ctx, add, W_, DC, sc, byid):
     """TT300-BX rev. 9f (pedido del mandante 23-11-2026; reemplaza la rev. 9e): CJP circunferencial disco central–plancha superior (J19, AWS D1.1:2020
     B-U4a: bisel 45° cortado en el agujero de la PLANCHA, disco a escuadra, R = 6, f = 0; respaldo permanente = cara superior del cubo). Sin aro ni
@@ -634,7 +741,7 @@ def _welds_disco_central(ctx, add, W_, DC, sc, byid):
             prep=f"Bisel {fm(J['alfa'], 0)}° +10°/−0° en la plancha (plasma/oxicorte), f = {fm(J['f'], 0)}, R = {fm(J['R'], 0)} (+6/−2 al armar); respaldo permanente: cara superior del cubo {cH}",
             prep_txt=f"{fm(J['alfa'], 0)}°", nivel=J.get("nivel", "ISO 5817-B"), end="VT 100 % · UT 100 %", wps=0, len_total=float(J["largo"]), t_pre=float(J["precalentamiento_t"]), jid="J19",
             nota=f"Desde arriba con la mesa cerrada; {int(J.get('sectores', 4))} sectores opuestos (paso peregrino); la raíz funde la cara del cubo ({C['material']}: Grupo II, respaldo admisible); precalentamiento por la pared del cubo ({fm(C['pared'], 0)} mm); "
-                 f"las ranuras J18 del tramo 1 se abren en el bisel y se rellenan a continuación; esmerilada a ras (planitud 0,5). {org}")
+                 + ("las ranuras J18 del tramo 1 se abren en el bisel y se rellenan a continuación; " if DC.get("ranura_tramo1") else "") + f"esmerilada a ras (planitud 0,5). {org}")
     w.update(backing="M", backing_txt=bk, backing_ext=(float(C["margen"]), float(DC["R_inf"] - C["R_int"])), det=dict(ang=float(J["alfa"]), root=float(J["R"]), face=float(J["f"])), origen=org, en_T=False, disco_j19=True,
              prep_labels=(f"plancha {cS}", f"disco {cD}"),
              fam_txt=f"CJP B-U4a (AWS D1.1:2020 Fig. 5.1): bisel {fm(J['alfa'], 0)}° con respaldo permanente (cara del cubo, Grupo II), R = {fm(J['R'], 0)}, f = {fm(J['f'], 0)}, plana, un lado (GMAW/FCAW: B-U4a-GF, verificar en la edición vigente)",
@@ -823,16 +930,26 @@ def ranuras_cierre(ctx):
     nr = int(P["N_rib"])
     RG = ((((getattr(g, "bx", None) or {}).get("mesa") or {}).get("soldaduras") or {}).get("ranuras") if g.opt == 4 else None)
     if RG:                               # TT300-BX: geometría y posiciones del núcleo BX (rev. 9g: ranura 15 × L sin respaldo, L por elemento) → (elemento, ubicación, ángulos, cant., L)
+        CONT_ = RG.get("plancha") == "inferior"      # rev. 9i: ranuras en la plancha inferior; tramos rectos y pared del cubo
         for a in RG["almas"]:
             kv_ = int(a.get("cada_k_vanos") or 1)
-            out.append((a["elemento"], f"curva, sobre el eje R{fm(a['r'], 0)}, al centro del vano entre nervios" + (" (vanos alternados)" if kv_ > 1 else " (cada vano)"),
-                        f"{fm(a['a0_deg'], 3)}° + {fm(a['paso_deg'], 3)}°·k", a["n"], float(a["L"])))
+            if a.get("recta"):
+                ub_ = f"RECTA, sobre el eje del tramo recto (cuerda) a R{fm(a['r_eje'], 1)} en la bisectriz del vano, perpendicular al radio"
+            else:
+                ub_ = f"curva, sobre el eje R{fm(a['r'], 0)}, al centro del vano entre nervios" + (" (vanos alternados)" if kv_ > 1 else " (cada vano)")
+            out.append((a["elemento"], ub_, f"{fm(a['a0_deg'], 3)}° + {fm(a['paso_deg'], 3)}°·k", a["n"], float(a["L"])))
         for t_ in RG["tramos"]:
+            if CONT_:
+                t_ = dict(t_, elemento=t_["elemento"].replace("Nervios, tramo", "Nervio continuo, zona"))
             k_ = int(t_["cada_k_nervios"])
             ang_ = f"ángulos de los nervios ({nr})" if k_ == 1 else f"nervios alternados: 1 de cada {k_} (N° 1, {1 + k_}, {1 + 2 * k_}, …)"
             ub_ = (f"sobre el eje del nervio, R{fm(t_['r_int'], 0)}–R{fm(t_['r_ext'], 0)}" if len(t_["centros"]) == 1 else
                    f"sobre el eje del nervio, centros a {', '.join('R' + fm(c, 0) for c in t_['centros'])}")
             out.append((t_["elemento"], ub_, ang_, int(t_["n"]), float(t_["L"])))
+        cb_ = RG.get("cubo")
+        if cb_:
+            out.append((cb_["elemento"], f"curva, sobre la pared del cubo en R{fm(cb_['r'], 1)} (entre el agujero R{fm(cb_['r_agujero'], 0)} y el canto R{fm(cb_['r_cubo'], 0)}), al centro del vano entre nervios",
+                        f"{fm(cb_['a0_deg'], 3)}° + {fm(cb_['paso_deg'], 3)}°·k", int(cb_["n"]), float(cb_["L"])))
         return out
     for i, r in enumerate(D["almas"]):
         n = max(1, round(2 * math.pi * r / 250.0))
@@ -844,6 +961,64 @@ def ranuras_cierre(ctx):
         cs = ", ".join(f"R{fm(a + L * (j + 0.5) / m_, 0)}" for j in range(m_))
         out.append((f"Nervios, tramo {i + 1}", f"sobre el eje de cada nervio, centros a {cs}", f"ángulos de los nervios ({nr})", m_ * nr))
     return out
+
+
+def conflictos_j18_lamina(ctx):
+    """TT300-BX rev. 9i (Rev. J): con las ranuras J18 en la plancha INFERIOR, cruces con la lámina inoxidable soldada a esa cara (tapones Ø d, junta de
+    paneles y costuras del canto). Devuelve [(elemento, n.º de tapones que solapan una ranura, solape máx. mm)], las ranuras sobre la junta de paneles y
+    las cruzadas por la costura interior, o None si la plancha que cierra no es la inferior."""
+    g, D = ctx.g, ctx.D
+    bx = getattr(g, "bx", None) or {}
+    RG = (((bx.get("mesa") or {}).get("soldaduras") or {}).get("ranuras")) or {}
+    dk = bx.get("disco") or {}
+    TP = (dk.get("tapones") or {})
+    if RG.get("plancha") != "inferior" or not TP.get("lista"):
+        return None
+    w, rp = float(RG["ancho"]), float(TP.get("d", 14.0)) / 2
+    ang = sorted(float(a) for a in D["nervios"])
+    segs = []
+    for a in RG["almas"] + ([RG["cubo"]] if RG.get("cubo") else []):
+        for k in range(int(a["n"])):
+            th = math.radians(float(a["a0_deg"]) + float(a["paso_deg"]) * k)
+            if a.get("recta"):
+                r, h = float(a["r_eje"]), (float(a["L"]) - w) / 2
+                c, t = (r * math.cos(th), r * math.sin(th)), (-math.sin(th), math.cos(th))
+                segs.append(((c[0] - h * t[0], c[1] - h * t[1]), (c[0] + h * t[0], c[1] + h * t[1]), a["elemento"]))
+            else:
+                r, h = float(a["r"]), (float(a["L"]) - w) / 2 / float(a["r"])
+                for i in range(6):
+                    a1, a2 = th - h + 2 * h * i / 6, th - h + 2 * h * (i + 1) / 6
+                    segs.append(((r * math.cos(a1), r * math.sin(a1)), (r * math.cos(a2), r * math.sin(a2)), a["elemento"]))
+    for t_ in RG["tramos"]:
+        for j in range(0, len(ang), int(t_["cada_k_nervios"])):
+            ph = math.radians(ang[j])
+            for c in t_["centros"]:
+                r0, r1 = c - t_["L"] / 2 + w / 2, c + t_["L"] / 2 - w / 2
+                segs.append(((r0 * math.cos(ph), r0 * math.sin(ph)), (r1 * math.cos(ph), r1 * math.sin(ph)), t_["elemento"].replace("Nervios, tramo", "Nervio continuo, zona")))
+
+    def dps(p_, a, b):
+        ax, ay = b[0] - a[0], b[1] - a[1]
+        L2 = ax * ax + ay * ay or 1e-9
+        u = max(0.0, min(1.0, ((p_[0] - a[0]) * ax + (p_[1] - a[1]) * ay) / L2))
+        return math.hypot(p_[0] - a[0] - u * ax, p_[1] - a[1] - u * ay)
+    por = {}
+    for q in TP["lista"]:
+        best = None
+        for a, b, n in segs:
+            dd = dps((float(q["x"]), float(q["y"])), a, b) - w / 2 - rp
+            if dd < 0 and (best is None or dd < best[0]):
+                best = (dd, n)
+        if best:
+            e = por.setdefault(best[1], [0, 0.0])
+            e[0] += 1
+            e[1] = max(e[1], -best[0])
+    ys = [float(y) for y in (((dk.get("lamina") or {}).get("junta") or {}).get("lineas_y") or [])]
+    en_junta = sorted({n for a, b, n in segs for y in ys if abs(a[1] - y) < w / 2 + 3 and abs(b[1] - y) < w / 2 + 3})
+    n_junta = sum(1 for a, b, n in segs for y in ys if abs(a[1] - y) < w / 2 + 3 and abs(b[1] - y) < w / 2 + 3)
+    Rci = float((((dk.get("costura") or {}).get("interior")) or {}).get("R", 0.0))
+    cb = RG.get("cubo") or {}
+    n_ci = int(cb.get("n", 0)) if cb and float(cb["r"]) - w / 2 < Rci < float(cb["r"]) + w / 2 else 0
+    return dict(tapones=[(n, v[0], v[1]) for n, v in por.items()], n_tapones=sum(v[0] for v in por.values()), junta=en_junta, n_junta=n_junta, R_costura_int=Rci, n_costura_int=n_ci, d_tapon=2 * rp)
 
 
 def rib_lengths(ctx):

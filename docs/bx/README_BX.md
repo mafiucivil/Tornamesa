@@ -985,3 +985,67 @@ que el FU tiene que estar cercano a 1. No seas conservador, recuerda que la plac
 - Las ranuras de las almas quedan a ≥ 48 mm de la cara del nervio (A1; antes 8,3 mm).
 - A1, A2 y el tramo 1 quedan en el mínimo L = 30 (su demanda pediría menos).
 
+
+### 13.14 Revisión 9i (01-12-2026, emisión Rev. J): nervios continuos, almas A1/A2 en tramos rectos, A3 cilindrada; cierre por la plancha inferior (cambio del mandante)
+
+**Cambio del mandante (01-12-2026), textual:** «necesito que los rayos rojos (nervios radiales) sea una pieza continua. Esto permitirá que la placa de
+22mm inferior del disco y la placa de 22mm superior del disco se suelde directo a los atiesadores (sin realizarle destajes a la placa superior) ya que
+se soldará por los costados laterales. Y los azules (almas A1 R300 y A2 R590) sean tramos rectos que se suelden por el interior. El anillo más externo
+(A3 R840), ese será una placa cilindrada.» Respuestas a las consultas: espesor de A3 «8 mm, como hoy»; «La plancha se suelda por el exterior, dejar
+unas ranuras verticales para la plancha»; «Ranura en forma vertical para que quede soldado al atiesador vertical».
+
+Esta sección **reemplaza a §13.12–13.13 en la topología y en la plancha que lleva las ranuras**; la regla del largo mínimo de §13.13 (L ≥ 30, FU ≤ 1,
+carga vertical por contacto) se mantiene. Parámetro `bx_mesa_cont` = 1 (por defecto); `bx_mesa_cont` = 0 recupera la rev. 9h.
+
+**Interpretación adoptada (supuestos, GEN-009):**
+1. **Nervios:** 14 pletinas 8 × 166 de UNA pieza del cubo al cilindro A3 (R156–R835, 679 mm terminado), sin cortes en los cruces con A1/A2.
+2. **A1/A2:** 14 tramos rectos por anillo (cuerdas entre los ejes de nervios consecutivos, vértices sobre R del alma), intercostales, soldados por
+   dentro a los costados de los nervios (J14c). Flecha respecto del anillo: 7,5 mm (A1) y 14,8 mm (A2); el FEA de la placa del núcleo sigue con
+   anillos (diferencia de radio ≤ flecha, se acepta; brecha en GEN-009).
+3. **A3:** placa de 8 mm A572 Gr. 50 cilindrada a R840 (eje), ε = 50·t/R = 0,48 % ≤ 5 % (sin tratamiento por conformado, ASME VIII UCS-79 como
+   referencia), 1 costura vertical CJP B-U2 (V 60°, resanado, ambos lados), VT + UT 100 %.
+4. **Plancha superior = base del armado** (boca abajo): filetes J14/J15 a ambos costados de todos los atiesadores y J17a (filete z8 del canto
+   exterior del cubo), soldados por dentro con la mesa abierta; **sin ranuras ni destajes** en la superior (J18 sale de MES-001).
+5. **Plancha inferior = cierre:** «ranuras verticales» = ranuras J18 pasantes 15 × L sobre el eje de cada atiesador, soldadas desde afuera en posición
+   plana con la mesa volteada, sin respaldo (WPS-P31 calificada por ensayo, como en la rev. 9g). Rectas sobre nervios y tramos rectos, curvas sobre el
+   cilindro y sobre la pared del cubo (R141,5, entre el agujero R128 y el canto R155: el filete en el borde del agujero no es posible, 3 mm de ceja).
+   Se llenan y esmerilan a ras ANTES de soldar la lámina inoxidable INT-021 y del planeado final de la cara de apoyo (planitud 0,20).
+6. Destijeres: superiores, 20 × 20 del nervio contra el cubo (libra J17a, AISC 360-22 §J1.6) y 15 × 15 contra A3 y en los tramos rectos; abajo ninguno.
+
+**Soldaduras de la mesa (núcleo BX, filas «BX ·»):**
+
+| Junta | Unión | Tipo y tamaño | Demanda / capacidad | FU |
+|---|---|---|---|---|
+| J14 / J15 | Tramos rectos, cilindro y nervios – plancha superior | Filete z8 ambos costados, continuo | f = √(662² + q_v²)/(2·0,707·8) vs 0,60·F_EXX/2,00 | 0,441 |
+| J14c | Extremos de los tramos rectos A1 / A2 – costado del nervio | Filete z8 ambos lados, vertical | V = q_v·l/2 = 21,2 / 41,7 kN | 0,077 / 0,151 |
+| J15b / J15c | Nervio – cubo / nervio – cilindro A3 | Filete z8 ambos lados, vertical | (igual tamaño que J15) | — |
+| J16 | Costura del cilindro A3 | CJP B-U2, VT + UT 100 % | metal base | — |
+| J17a | Cubo – plancha superior (canto exterior, por dentro) | Filete z8 todo alrededor | H = 129,9 kN, q = H/(π·d) = 267 N/mm | 0,577 |
+| J17b | Cubo – disco central (agujero Ø200) | Filete z10 | sin cambio | 0,716 |
+| J18 | Plancha inferior – atiesadores y pared del cubo, desde afuera | Ranura 15 × L sin respaldo, relleno 22 | τ = F/(t·L_ef) ≤ 138 MPa | ≤ 0,983 |
+| J19 | Disco central – plancha superior | CJP B-U4a | sin cambio | 0,202 |
+
+**Ranuras J18 en la plancha inferior** (L mínimo por elemento con FU ≤ 1; L ≥ 30):
+
+| Elemento | Ranuras | L [mm] | F [kN] | FU |
+|---|---|---|---|---|
+| Alma A1, tramos rectos (cada vano; antes vanos alternados) | 14 | 30 | 2,5 | 0,076 |
+| Alma A2, tramos rectos | 14 | 30 | 25,5 | 0,769 |
+| Alma A3, cilindro | 14 | 45 | 45,9 | 0,924 |
+| Nervio continuo, zona cubo–A1 (cada 2 nervios, R160–R190) | 7 | 30 | 17,2 | 0,518 |
+| Nervio continuo, zona A1–A2 | 14 | 55 | 56,3 | 0,927 |
+| Nervio continuo, zona A2–A3 | 14 | 115 | 124,8 | 0,983 |
+| Pared del cubo (R141,5, curvas; H del pivote) | 14 | 30 | 18,6 | 0,335 |
+| **Total** | **91** | **4480 mm** | | |
+
+- Zona cubo–A1: sin el bisel de J19 la ranura entera queda sobre el nervio (L_ef = 30; FU 0,518, antes 0,675 con L_ef = 23).
+- Cubo: q = H/(π·r) con la reacción completa del pivote, F = q·paso, A_fusión = w(L − w) + πw²/4.
+
+**Compatibilidad con la interfaz** (nota en MES-003 y brecha en GEN-009, calculada desde la geometría del JSON): las ranuras quedan bajo la lámina
+inoxidable soldada a la cara inferior. Tapones de los anillos r = 169 / 295,75 / 566 / 709,5 solapan ranuras de la zona cubo–A1, A1, A2 y la zona
+A2–A3; la junta de paneles y = 0 pasa sobre las ranuras de los nervios a 0° y 180°; la costura interior R139 cruza las 14 ranuras del cubo.
+Propuesta pendiente del calculista: aceptar tapón, junta y costura sobre la J18 llena y esmerilada a ras (MT local) o desplazar los tapones.
+Pasadores (R930, Ø85): la ranura más cercana (A3, R847,5) queda a 40 mm del agujero; sin conflicto.
+
+**Piezas:** MES-005 / MES-006 = tramos rectos A1 / A2 (14 + 14), MES-007 = cilindro A3 (1), MES-008 = nervio continuo (14); MES-009 y MES-010
+(tramos 2 y 3 del nervio) quedan **anulados**, sus códigos e ítems no se reutilizan. Masa de almas + nervios: 3D 208,2 kg (Rev. I: 208,8 kg).

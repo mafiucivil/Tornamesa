@@ -103,6 +103,21 @@ def _dest_desc(g, i):
     return f"destijeres abajo {fm(DEST, 0)}×{fm(DEST, 0)} en ambos extremos; arriba ninguno (canto superior entero)"
 
 
+def topo_mesa(g):
+    """TT300-BX rev. 9i (cambio del mandante 01-12-2026): topología de la mesa con nervios CONTINUOS, almas A1/A2 en tramos rectos (cuerdas) y A3 de placa
+    cilindrada (bx.mesa.soldaduras.topologia del núcleo BX) o None (rev. 9h y anteriores, TT300-C)."""
+    if getattr(g, "opt", 0) != 4:
+        return None
+    return ((((getattr(g, "bx", None) or {}).get("mesa") or {}).get("soldaduras") or {}).get("topologia")) or None
+
+
+def _corte_nervio(R, w, D, zb, zt):
+    """Prisma de corte a lo largo de un nervio (eje x, plano y = 0) de semiancho w (media pletina + holgura) con el destijer superior D × D a 45° a cada
+    lado: recorta los extremos oblicuos de los tramos rectos contra la cara del nervio y les deja el paso del filete J15 contra la plancha superior."""
+    pts = [(-w - D, zt + 1), (w + D, zt + 1), (w + D, zt), (w, zt - D), (w, zb - 1), (-w, zb - 1), (-w, zt - D), (-w - D, zt)]
+    return cq.Workplane("YZ").polyline(pts).close().extrude(R)
+
+
 def dest_cubo(g):
     """TT300-BX rev. 9c: destijer de la esquina inferior del nervio del tramo 1 contra el cubo, que libra el cordón de J17a (PJP + filete; núcleo BX
     bx.mesa.soldaduras.cubo.destijer_cubo, AISC 360-22 §J1.6). None fuera de BX (destijer DEST en las 4 esquinas, como antes)."""
@@ -803,45 +818,100 @@ def build(D, verbose=True):
                "Oxicorte/plasma; cara inferior de apoyo de la interfaz planeada en mandrinadora (fresa de planear) o esmerilada; planitud 0,20", core="bot", color=(0.22, 0.4, 0.7)))
      m.add(Part("mesa_anillo_inf", "MES", "Anillo inferior de pasadores", f"Anillo Ø{f(P['D_top'])}/Ø{f(2 * prIn)}×{f(tpr)}, {g.N_pin} agujeros Ø{f(d_pin)} H7 (4 segmentos de 90°)", ring_bot, 1, A572Z,
                "Plasma por segmentos; soldadura CJP de empalmes (UT); agujeros como el anillo superior (en línea)", core="bot", color=(0.22, 0.4, 0.7)))
-    for k, r in enumerate(D["almas"]):
-        w = ring(r - P["t_web"] / 2, r + P["t_web"] / 2, hw, z0 + tbo)
-        m.add(Part(f"mesa_alma{k}", "MES", f"Alma anular R{f(r)}", f"Pletina rolada e={f(P['t_web'])}, h={f(hw)}, eje en R{f(r)}", w, 1, A572, "Corte de pletina a plasma; rolado a radio; 1 empalme CJP (UT)", core="webs", color=(0.3, 0.45, 0.7),
-                   obs=f"Desarrollo ≈ {f(2 * math.pi * r)} mm"))
-    # nervios: tramos entre almas
-    rr = [P["D_hub"] / 2] + [r for r in D["almas"] if P["D_hub"] / 2 < r < P["R_rib"]] + [P["R_rib"]]
-    tw = P["t_web"]
-    segs = []
-    for i in range(len(rr) - 1):
-        # N-04: el tramo terminado deja 1 mm de holgura de armado contra cada cara de cubo o alma (largo terminado = entre caras − 2)
-        a0 = rr[i] + (tw / 2 if i > 0 else 0) + GAP_NERVIO
-        contra = (i < len(rr) - 2 or rr[i + 1] in D["almas"])
-        a1 = rr[i + 1] - (tw / 2 if contra else 0) - (GAP_NERVIO if contra else 0)
-        segs.append((a0, a1))
-    m.info["nervio_holgura"] = [GAP_NERVIO * (1 + (1 if (i < len(rr) - 2 or rr[i + 1] in D["almas"]) else 0)) for i in range(len(rr) - 1)]
-    for i, (a0, a1) in enumerate(segs):
-        rb = None
-        # destijeres a 45° de DEST × DEST en las 4 esquinas del tramo (paso de los filetes J14 y de la CJP del cubo; N-04)
+    TOPO = topo_mesa(g)
+    if TOPO:
+        m.info["topologia_mesa"] = TOPO
+        tw, trb = P["t_web"], P["t_rib"]
         zb_, zt_ = z0 + tbo, z0 + tbo + hw
+        angs = sorted(float(a) % 360.0 for a in D["nervios"])
+        mids = [((angs[i] + ((angs[(i + 1) % len(angs)] - angs[i]) % 360.0) / 2.0) % 360.0) for i in range(len(angs))]
+        for k, cu in enumerate(TOPO["cuerdas"]):
+            r, n_ = float(cu["r"]), int(cu["n"])
+            th = math.pi / n_
+            xm, ys = r * math.cos(th), r * math.sin(th)
+            b0 = box(xm - tw / 2, xm + tw / 2, -ys - 2 * tw, ys + 2 * tw, zb_, zt_)
+            cut_ = None
+            for sg in (1, -1):
+                c_ = _corte_nervio(r + 50, trb / 2 + GAP_NERVIO, DEST, zb_, zt_).rotate((0, 0, 0), (0, 0, 1), sg * math.degrees(th))
+                cut_ = c_ if cut_ is None else cut_.union(c_)
+            b0 = b0.cut(cut_)
+            # quedan el tramo central y dos astillas fuera de los nervios: se conserva solo el sólido que contiene el centro (x = xm, y = 0)
+            b0 = b0.intersect(box(xm - tw, xm + tw, -ys, ys, zb_ - 1, zt_ + 1).cut(cut_))
+            rb = None
+            for a in mids:
+                c1 = b0.rotate((0, 0, 0), (0, 0, 1), a)
+                rb = c1 if rb is None else rb.union(c1)
+            m.add(Part(f"mesa_alma{k}", "MES", f"Alma {cu['alma']} R{f(r)}: tramo recto", f"Pletina e={f(tw)}, h={f(hw)}, tramo recto (cuerda) entre caras de nervios, largo terminado L={f(cu['largo'], 1)} en el eje, extremos oblicuos {fm(cu['angulo_extremo'], 1)}° fuera de escuadra contra el costado del nervio, destijeres arriba {fm(DEST, 0)}×{fm(DEST, 0)} en ambos extremos (paso de J15), canto inferior entero (ranuras J18)",
+                       rb, n_, A572, "Plasma (anidado en plancha) con los extremos oblicuos; sin rolado", core="webs", color=(0.3, 0.45, 0.7),
+                       obs=f"Rev. J (9i, cambio del mandante 01-12-2026): reemplaza al alma anular rolada; cuerda entre ejes {fm(cu['cuerda_ejes'], 1)}, flecha {fm(cu['flecha'], 1)} respecto del anillo R{f(r)}; soldada por dentro a los costados de los nervios (J14c) y a la plancha superior (J14)"))
+        CI = TOPO["cilindro"]
+        r = float(CI["r"])
+        w = ring(r - tw / 2, r + tw / 2, hw, zb_)
+        m.add(Part(f"mesa_alma{len(TOPO['cuerdas'])}", "MES", f"Alma {CI['alma']} R{f(r)}: placa cilindrada", f"Placa e={f(tw)}, h={f(hw)}, cilindrada a R{f(r)} (Ø ext. {f(CI['D_ext'])}), desarrollo ≈ {f(CI['desarrollo'])} mm, {CI['costuras']} costura vertical CJP B-U2 (VT + UT 100 %)",
+                   w, 1, A572, CI.get("proceso") or "Corte a plasma de la placa desarrollada; cilindrado en frío en cilindradora de 3 o 4 rodillos (ε = 0,48 %); costura CJP con UT 100 %", core="webs", color=(0.3, 0.45, 0.7),
+                   obs=f"Rev. J (9i): placa cilindrada (antes pletina rolada); ε = 50·t/R = {fm(CI['eps_pct'], 2)} % ≤ {fm(CI['eps_lim'], 0)} % (ASME VIII UCS-79), sin tratamiento por conformado; ranuras J18 de la plancha inferior en su canto inferior"))
+        NV = TOPO["nervio"]
+        a0, a1 = float(NV["r0"]), float(NV["r1"])
+        dc_ = dest_cubo(g) or DEST
         dest = []
-        dc_ = dest_cubo(g) if i == 0 else None
-        RG_ = ranuras_j18(g)
-        for (xq_, zq_, sx, sz) in ((a0, zb_, 1, 1), (a0, zt_, 1, -1), (a1, zb_, -1, 1), (a1, zt_, -1, -1)):
-            D_ = dc_ if (dc_ and xq_ == a0 and zq_ == zb_) else DEST
-            if RG_ and zq_ == zt_:      # rev. 9g (Rev. H): sin destijeres superiores (los de 22 × 22 de la rev. 9d eran el paso de las tiras MES-015, anuladas)
-                D_ = 0.0
-            if D_ <= 0:
-                continue
-            pts_ = [(xq_ - sx * 1.0, zq_ - sz * 1.0), (xq_ + sx * D_, zq_ - sz * 1.0), (xq_ + sx * D_, zq_), (xq_, zq_ + sz * D_), (xq_ - sx * 1.0, zq_ + sz * D_)]
-            dest.append(cq.Workplane("XZ").polyline(pts_).close().extrude(P["t_rib"], both=True))
+        for (xq_, sx, D_) in ((a0, 1, dc_), (a1, -1, DEST)):
+            pts_ = [(xq_ - sx * 1.0, zt_ + 1.0), (xq_ + sx * D_, zt_ + 1.0), (xq_ + sx * D_, zt_), (xq_, zt_ - D_), (xq_ - sx * 1.0, zt_ - D_)]
+            dest.append(cq.Workplane("XZ").polyline(pts_).close().extrude(trb, both=True))
+        rb = None
         for a in D["nervios"]:
-            b_ = box(a0, a1, -P["t_rib"] / 2, P["t_rib"] / 2, zb_, zt_)
+            b_ = box(a0, a1, -trb / 2, trb / 2, zb_, zt_)
             for d_ in dest:
                 b_ = b_.cut(d_)
             b_ = b_.rotate((0, 0, 0), (0, 0, 1), a)
             rb = b_ if rb is None else rb.union(b_)
-        for r_ in D["almas"]:
-            rb = rb.cut(ring(r_ - tw / 2, r_ + tw / 2, hw + 2, z0 + tbo - 1))
-        m.add(Part(f"mesa_nervio{i}", "MES", f"Nervio radial, tramo {i + 1}", f"Pletina e={f(P['t_rib'])}, h={f(hw)}, largo terminado L={f(a1 - a0, 1)} (R{f(a0, 1)}–R{f(a1, 1)}), " + (_dest_desc(g, i)), rb, int(P["N_rib"]), A572, "Plasma (anidado en plancha)", core="ribs", color=(0.3, 0.45, 0.7)))
+        m.info["nervio_holgura"] = [2 * GAP_NERVIO]
+        m.add(Part("mesa_nervio0", "MES", "Nervio radial continuo", f"Pletina e={f(trb)}, h={f(hw)}, UNA pieza del cubo al cilindro A3: largo terminado L={f(a1 - a0, 1)} (R{f(a0, 1)}–R{f(a1, 1)}), destijeres arriba {fm(dc_, 0)}×{fm(dc_, 0)} contra el cubo (J17a) y {fm(DEST, 0)}×{fm(DEST, 0)} contra el cilindro A3; canto inferior entero (ranuras J18)",
+                   rb, int(P["N_rib"]), A572, "Plasma (anidado en plancha); pieza continua sin cortes en los cruces con A1 y A2", core="ribs", color=(0.3, 0.45, 0.7),
+                   obs="Rev. J (9i, cambio del mandante 01-12-2026): reemplaza a los 3 tramos entre almas (los ítems de los tramos 2 y 3 quedan anulados; sus códigos no se reutilizan)"))
+        m.sub_count["MES"] += 2                       # tramos 2 y 3 de la rev. 9h anulados: sus números no se reutilizan
+        m.pos_anulado_tras["mesa_nervio0"] = 2
+        m.info.setdefault("items_anulados_por", {})["mesa_nervio0"] = [("—", "nervio radial, tramo 2 de las Rev. A a I (Rev. J: nervio continuo, ítem anterior)"),
+                                                                      ("—", "nervio radial, tramo 3 de las Rev. A a I (Rev. J: nervio continuo)")]
+    else:
+        for k, r in enumerate(D["almas"]):
+            w = ring(r - P["t_web"] / 2, r + P["t_web"] / 2, hw, z0 + tbo)
+            m.add(Part(f"mesa_alma{k}", "MES", f"Alma anular R{f(r)}", f"Pletina rolada e={f(P['t_web'])}, h={f(hw)}, eje en R{f(r)}", w, 1, A572, "Corte de pletina a plasma; rolado a radio; 1 empalme CJP (UT)", core="webs", color=(0.3, 0.45, 0.7),
+                       obs=f"Desarrollo ≈ {f(2 * math.pi * r)} mm"))
+        # nervios: tramos entre almas
+        rr = [P["D_hub"] / 2] + [r for r in D["almas"] if P["D_hub"] / 2 < r < P["R_rib"]] + [P["R_rib"]]
+        tw = P["t_web"]
+        segs = []
+        for i in range(len(rr) - 1):
+            # N-04: el tramo terminado deja 1 mm de holgura de armado contra cada cara de cubo o alma (largo terminado = entre caras − 2)
+            a0 = rr[i] + (tw / 2 if i > 0 else 0) + GAP_NERVIO
+            contra = (i < len(rr) - 2 or rr[i + 1] in D["almas"])
+            a1 = rr[i + 1] - (tw / 2 if contra else 0) - (GAP_NERVIO if contra else 0)
+            segs.append((a0, a1))
+        m.info["nervio_holgura"] = [GAP_NERVIO * (1 + (1 if (i < len(rr) - 2 or rr[i + 1] in D["almas"]) else 0)) for i in range(len(rr) - 1)]
+        for i, (a0, a1) in enumerate(segs):
+            rb = None
+            # destijeres a 45° de DEST × DEST en las 4 esquinas del tramo (paso de los filetes J14 y de la CJP del cubo; N-04)
+            zb_, zt_ = z0 + tbo, z0 + tbo + hw
+            dest = []
+            dc_ = dest_cubo(g) if i == 0 else None
+            RG_ = ranuras_j18(g)
+            for (xq_, zq_, sx, sz) in ((a0, zb_, 1, 1), (a0, zt_, 1, -1), (a1, zb_, -1, 1), (a1, zt_, -1, -1)):
+                D_ = dc_ if (dc_ and xq_ == a0 and zq_ == zb_) else DEST
+                if RG_ and zq_ == zt_:      # rev. 9g (Rev. H): sin destijeres superiores (los de 22 × 22 de la rev. 9d eran el paso de las tiras MES-015, anuladas)
+                    D_ = 0.0
+                if D_ <= 0:
+                    continue
+                pts_ = [(xq_ - sx * 1.0, zq_ - sz * 1.0), (xq_ + sx * D_, zq_ - sz * 1.0), (xq_ + sx * D_, zq_), (xq_, zq_ + sz * D_), (xq_ - sx * 1.0, zq_ + sz * D_)]
+                dest.append(cq.Workplane("XZ").polyline(pts_).close().extrude(P["t_rib"], both=True))
+            for a in D["nervios"]:
+                b_ = box(a0, a1, -P["t_rib"] / 2, P["t_rib"] / 2, zb_, zt_)
+                for d_ in dest:
+                    b_ = b_.cut(d_)
+                b_ = b_.rotate((0, 0, 0), (0, 0, 1), a)
+                rb = b_ if rb is None else rb.union(b_)
+            for r_ in D["almas"]:
+                rb = rb.cut(ring(r_ - tw / 2, r_ + tw / 2, hw + 2, z0 + tbo - 1))
+            m.add(Part(f"mesa_nervio{i}", "MES", f"Nervio radial, tramo {i + 1}", f"Pletina e={f(P['t_rib'])}, h={f(hw)}, largo terminado L={f(a1 - a0, 1)} (R{f(a0, 1)}–R{f(a1, 1)}), " + (_dest_desc(g, i)), rb, int(P["N_rib"]), A572, "Plasma (anidado en plancha)", core="ribs", color=(0.3, 0.45, 0.7)))
     hub = ring(d_bush / 2, P["D_hub"] / 2, hw, z0 + tbo)
     if g.rebaje and g.hHub > 0:
         hub = hub.cut(ring(0, g.Drb / 2, g.hHub + 1, z0 + tbo - 1))                 # rebaje del cubo Ø D_rebaje: de la cara inferior del cubo hasta z0 + h_rebaje (h_collar − δ + c_boss_a)

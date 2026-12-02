@@ -239,6 +239,8 @@ def sheet_mesa_inf(ctx):
 @pieza("mesa_alma0", "mesa_alma1", "mesa_alma2")
 def sheet_almas(ctx):
     g, P, D = ctx.g, ctx.P, ctx.D
+    if M3_.topo_mesa(g):                 # rev. 9i (Rev. J): A1/A2 en tramos rectos y A3 de placa cilindrada
+        return _sheet_almas_cont(ctx)
     z0 = g.z0 + g.tbo
     ks = [f"mesa_alma{i}" for i in range(len(D["almas"]))]
     p = Pieza(ctx, ks, "MESA: ALMAS ANULARES (3 ANILLOS)", fmt="auto")
@@ -295,6 +297,8 @@ def _nota_dest_bx(ctx):
 @pieza("mesa_nervio0", "mesa_nervio1", "mesa_nervio2")
 def sheet_nervios(ctx):
     g, P, D = ctx.g, ctx.P, ctx.D
+    if M3_.topo_mesa(g):                 # rev. 9i (Rev. J): nervio continuo de una pieza
+        return _sheet_nervio_cont(ctx)
     ks = [k for k in ("mesa_nervio0", "mesa_nervio1", "mesa_nervio2") if k in ctx.shapes]
     z0 = g.z0 + g.tbo
     loc = []
@@ -357,10 +361,138 @@ def sheet_nervios(ctx):
     return p.h
 
 
+def _cmes(ctx, k):
+    return ctx.code(k).replace(CODE + "-", "").replace("-" + REV, "") if ctx.m.get(k) else k
+
+
+def _sheet_almas_cont(ctx):
+    """TT300-BX rev. 9i (Rev. J, cambio del mandante 01-12-2026): almas A1/A2 en tramos rectos (cuerdas entre nervios continuos, intercostales,
+    soldadas por dentro) y A3 de placa cilindrada de 8 con 1 costura CJP B-U2. Geometría de bx.mesa.soldaduras.topologia."""
+    g, P, D = ctx.g, ctx.P, ctx.D
+    TP = M3_.topo_mesa(g)
+    cu, CI = TP["cuerdas"], TP["cilindro"]
+    z0 = g.z0 + g.tbo
+    ks = [f"mesa_alma{i}" for i in range(len(cu) + 1)]
+    kc = ks[-1]
+    angs = sorted(float(a) for a in D["nervios"])
+    mid = (angs[0] + angs[1]) / 2
+    loc = []
+    for k in ks[:-1]:
+        kl = ctx.local_ang(k, k + "_1", mid, 6)
+        if kl:
+            ctx.shapes[kl] = ctx.shapes[kl].rotate(cq.Vector(0, 0, 0), cq.Vector(0, 0, 1), 90)     # cuerda a lo largo de x (vista frontal = largo)
+            loc.append(kl)
+    p = Pieza(ctx, ks, "MESA: ALMAS A1/A2 (TRAMOS RECTOS) Y A3 (CILINDRO)", fmt="auto")
+    s = p.s
+    p.iso_keys = list(loc) + [kc]
+    ids14 = [w_["id"] for w_ in ctx.welds if w_["id"] in ("J14", "J14c")]
+    ids16 = [w_["id"] for w_ in ctx.welds if w_["id"] == "J16"]
+    r3 = float(CI["r"])
+
+    def planta(V, p):
+        V.dim_rad((0, 0, z0 + g.hw), r3 + P["t_web"] / 2, -40, on=[kc], text=f"R{fm(r3 + P['t_web'] / 2, 0)} (A3, cara ext.)", ext=14)
+        s.centerlines(V.P(0, 0, z0), r3 * V.scale, 8)
+    ra3_ = r3 + P["t_web"] / 2
+    p.gd_in("planta", "surf", "circ", "2,0", None, at=[(ra3_ * math.cos(math.radians(a_)), ra3_ * math.sin(math.radians(a_)), z0 + g.hw) for a_ in (60, 120, 150, 30)],
+            d=[(math.cos(math.radians(a_)), math.sin(math.radians(a_)), 0) for a_ in (60, 120, 150, 30)])
+    p.vs("planta", ks, "top", lv=(1, 1, 1, 1), extra=(0, 0, 70, 0), draw=planta, title="PLANTA: TRAMOS RECTOS DE A1/A2 (VÉRTICES EN R300 / R590, EJES DE NERVIOS) Y CILINDRO A3", hatch=False, w=1.5, auto=False)
+    for i, (c, kl) in enumerate(zip(cu, loc)):
+        bb = ctx.shapes[kl].BoundingBox()
+
+        def d_(V, p, bb=bb, kl=kl, i=i):
+            V.note_pt((bb.xmax - 40.0, (bb.ymin + bb.ymax) / 2, z0 + g.hw), (8, 22), "destijer 15 × 15 arriba", on=[kl], dot=True, lines=["destijeres 15 × 15 arriba (J15)", "abajo: ninguno (J18)"])
+            if ids14 and i == len(loc) - 1:
+                w_out(p, ids14[-1], V, (bb.xmax, bb.ymin, z0 + g.hw / 2), "right", dy=12)
+        p.vs(f"c{i}", [kl], "front", lv=(1, 2, 2, 2), extra=(0, 0, 90 if i == len(loc) - 1 else 0, 0), draw=d_, hatch=False, w=1.2,
+             title=f"TRAMO RECTO {c['alma']} ({_cmes(ctx, ks[i])}) — {int(c['n'])} unidades (extremos oblicuos {fm(c['angulo_extremo'], 2)}° en planta)",
+             auto=dict(tol={round(g.hw, 1): " ±0,5"}, axes="hv" if i == 0 else "h"))
+        p.vs(f"cp{i}", [kl], "top", lv=(1, 2, 2, 2), hatch=False, w=1.0, title=f"PLANTA DEL TRAMO {c['alma']} (extremos paralelos a la cara del nervio)", auto=dict(axes="h"))
+    rows = [[c["alma"], _cmes(ctx, k), f(c["r"]), str(int(c["n"])), fm(c["cuerda_ejes"], 1), fm(c["largo"], 1), fm(c["largo"] + 4, 0), fm(c["angulo_extremo"], 2) + "°", fm(c["flecha"], 1), f"{fm(g.hw, 0)} × {fm(P['t_web'], 0)}", fm(c["masa_u"], 2)]
+            for c, k in zip(cu, ks)]
+    p.table_block("TRAMOS RECTOS DE A1/A2 (cuerdas entre los ejes de nervios consecutivos; largo terminado en el eje, entre caras de nervio − 2 × 1 de holgura; corte = terminado + 2 × 2)",
+                  [("Alma", 12, "C"), ("Código", 22, "L"), ("R vértices", 18, "R"), ("Cant", 10, "C"), ("Cuerda entre ejes", 22, "R"), ("Terminado", 18, "R"), ("Corte", 14, "R"), ("Ángulo extremo", 18, "R"), ("Flecha", 14, "R"), ("h × t", 16, "C"), ("kg/u", 12, "R")], rows)
+    p.table_block("ALMA A3: PLACA CILINDRADA", [("Código", 24, "L"), ("Ø eje [mm]", 20, "R"), ("Ø ext. / Ø int.", 34, "R"), ("Desarrollo [mm]", 24, "R"), ("ε conformado", 22, "R"), ("Costuras", 16, "C"), ("h × t", 16, "C"), ("kg", 12, "R")],
+                  [[_cmes(ctx, kc), f(2 * r3), f"Ø{f(2 * r3 + P['t_web'])} / Ø{f(2 * r3 - P['t_web'])}", fm(CI["desarrollo"], 0), f"{fm(CI['eps_pct'], 2)} % ≤ {fm(CI['eps_lim'], 0)} %", str(int(CI["costuras"])), f"{fm(g.hw, 0)} × {fm(P['t_web'], 0)}", fm(CI["masa"], 1)]])
+    if ids16:
+        add_prep(p, "det_e", wd(ctx, ids16[0]), t1=P["t_web"])
+    if ids14:
+        add_prep(p, "det_f", wd(ctx, ids14[0]), t1=P["t_web"], t2=g.tt)
+    p.tables(ids14 + ids16)
+    jT = ", ".join(jids(ctx, "Cierre de la plancha")) or "J18"
+    p.notes([f"Rev. J (TT300-BX rev. 9i, cambio del mandante 01-12-2026): las almas A1 (R{f(cu[0]['r'])}) y A2 (R{f(cu[1]['r'])}) dejan de ser anillos rolados: son {int(cu[0]['n'])} + {int(cu[1]['n'])} tramos RECTOS de pletina {fm(P['t_web'], 0)} × {f(g.hw)} "
+             f"entre los costados de los nervios continuos (intercostales), con vértices sobre R del alma en el eje de cada nervio (flecha {fm(cu[0]['flecha'], 1)} / {fm(cu[1]['flecha'], 1)} mm respecto del anillo). "
+             f"El FEA de la placa del núcleo las modela como anillos (apoyo lineal a R): diferencia de radio ≤ flecha, se acepta (GEN-009).",
+             f"Extremos de cada tramo cortados a plasma PARALELOS a la cara del nervio ({fm(cu[0]['angulo_extremo'], 2)}° fuera de escuadra en planta); destijer 15 × 15 a 45° en las dos esquinas SUPERIORES (paso del filete {', '.join(i_ for i_ in ids14 if i_ != 'J14c') or 'J15'} del nervio a la plancha superior); canto inferior entero (ranuras {jT} de la plancha inferior).",
+             f"Alma A3: placa de {fm(P['t_web'], 0)} cilindrada a R{f(r3)} (eje). {CI['proceso']}. {CI['costura']}.",
+             f"Altura h = {f(g.hd)} − {f(g.tt)} − {f(g.tbo)} = {f(g.hw)} ±0,5; cantos superior e inferior paralelos (la carga vertical pasa por contacto con las planchas).",
+             f"Soldadura (armado sobre la plancha SUPERIOR boca abajo, por dentro): filetes z{fm(P['w_web'], 0)} a ambos costados contra la plancha superior (J14) y en cada extremo contra el costado del nervio (J14c); el cilindro A3 recibe los extremos de los nervios (J15c). "
+             f"La plancha inferior se une desde afuera por las ranuras {jT} (tabla en {_cmes(ctx, 'mesa_plancha_inf')})."],
+            gd=[("circ", "2,0", None, "Redondez del cilindro A3 (desviación radial máx.)")])
+    p.build()
+    return p.h
+
+
+def _sheet_nervio_cont(ctx):
+    """TT300-BX rev. 9i (Rev. J): nervio radial CONTINUO de una pieza del cubo al cilindro A3 (los tramos de A1/A2 se sueldan a sus costados)."""
+    g, P, D = ctx.g, ctx.P, ctx.D
+    TP = M3_.topo_mesa(g)
+    NV = TP["nervio"]
+    k = "mesa_nervio0"
+    z0 = g.z0 + g.tbo
+    kl = ctx.local_ang(k, k + "_1", D["nervios"][0], 4)
+    p = Pieza(ctx, [k], "MESA: NERVIO RADIAL CONTINUO", fmt="auto")
+    p.iso_keys = [kl]
+    bb = ctx.shapes[kl].BoundingBox()
+    L = bb.xlen
+    dc_ = M3_.dest_cubo(g) or 15.0
+    jn = [w_["id"] for w_ in ctx.welds if w_["id"] in ("J15", "J15b", "J15c")]
+
+    def d_(V, p):
+        V.note_pt((bb.xmin + dc_ / 2, 0.0, z0 + g.hw - dc_ / 2), (12, 20), f"destijer {fm(dc_, 0)} × {fm(dc_, 0)} arriba contra el cubo (J17a)", on=[kl], dot=True)
+        V.note_pt((bb.xmax - 7.5, 0.0, z0 + g.hw - 7.5), (-10, 24), "destijer 15 × 15 arriba contra A3", on=[kl], dot=True)
+        if jn:
+            w_out(p, jn[0], V, (bb.xmax - 60, bb.ymin, z0 + g.hw), "top", dy=10)
+        for j_, x_, sd_ in (("J15b", bb.xmin, "left"), ("J15c", bb.xmax, "right")):
+            if j_ in jn:
+                w_out(p, j_, V, (x_, bb.ymin, z0 + g.hw / 2), sd_, dy=-14)
+    p.vs("n0", [kl], "front", lv=(1, 2, 2, 2), extra=(0, 0, 100, 0), draw=d_, hatch=False, title=f"NERVIO CONTINUO ({_cmes(ctx, k)}) — {int(P['N_rib'])} unidades", w=1.2,
+         auto=dict(tol={round(g.hw, 1): " ±0,5"}, text={round(L, 1): f"{fm(L, 0)} ±0,5 (terminado, cara del cubo − 1 a cara interior de A3 − 1)"}, axes="hv"))
+    p.gd_in("n0", "surf", "straight", "1,0", None, at=[((bb.xmin + bb.xmax) / 2 + dx_, 0.0, z0) for dx_ in (0.0, 60.0, -60.0, 120.0, -120.0)], d=(0, 0, -1),
+            alt=("n0", "surf", [((bb.xmin + bb.xmax) / 2 + dx_, 0.0, z0 + g.hw) for dx_ in (0.0, 80.0, -80.0)], (0, 0, 1), None))
+    cu = TP["cuerdas"]
+    p.table_block("NERVIO CONTINUO (largo de corte = terminado + 2 × 2 de sobremetal)",
+                  [("Código", 22, "L"), ("R interior", 18, "R"), ("R exterior", 18, "R"), ("Terminado", 18, "R"), ("Largo de corte", 18, "R"), ("h × t", 18, "C"), ("Cant", 10, "C"), ("Cruces (sin corte)", 44, "L")],
+                  [[_cmes(ctx, k), fm(NV["r0"], 0), fm(NV["r1"], 0), fm(L, 0), fm(L + 4, 0), f"{fm(g.hw, 0)} × {fm(P['t_rib'], 0)}", str(int(P["N_rib"])), ", ".join(f"{c['alma']} en R{f(c['r'])}" for c in cu) + ": tramos rectos a los costados"]])
+    ang = D["nervios"]
+    half = (len(ang) + 1) // 2
+    arows = [[str(i + 1), fm(ang[i], 3) + "°", str(i + 1 + half) if i + half < len(ang) else "", (fm(ang[i + half], 3) + "°") if i + half < len(ang) else ""] for i in range(half)]
+    p.table_block("POSICIÓN ANGULAR DE LOS NERVIOS (desde +x, antihorario)", [("N°", 12, "C"), ("Ángulo", 36, "R"), ("N°", 12, "C"), ("Ángulo", 36, "R")], arows)
+    if jn:
+        add_prep(p, "det_j", wd(ctx, jn[0]), t1=P["t_rib"], t2=g.tt)
+    p.tables(jn)
+    jT = ", ".join(jids(ctx, "Cierre de la plancha")) or "J18"
+    p.notes([f"Rev. J (TT300-BX rev. 9i, cambio del mandante 01-12-2026): nervio de UNA pieza del cubo al cilindro A3 (antes 3 tramos entre almas; los ítems de los tramos 2 y 3 quedan anulados y sus códigos no se reutilizan). "
+             f"Pletina {fm(P['t_rib'], 0)} × {f(g.hw)}, {int(P['N_rib'])} unidades; sin cortes ni destajes en los cruces con A1/A2: los tramos rectos se sueldan a sus costados (J14c).",
+             f"Corte por plasma anidado en plancha (GEN-010/013) con el largo de corte de la tabla; recortar al largo terminado (1 mm de holgura de armado contra la cara del cubo y contra la cara interior de A3). "
+             f"Destijeres a 45° SOLO en las esquinas superiores: {fm(dc_, 0)} × {fm(dc_, 0)} contra el cubo (paso del filete J17a, AISC 360-22 §J1.6) y 15 × 15 contra A3 (paso de J14); canto inferior entero bajo las ranuras {jT}.",
+             f"Filete z{fm(P['w_web'], 0)} a ambos costados contra la plancha SUPERIOR (J15; armado boca abajo, por dentro, sin destajes en la plancha), extremos contra el cubo (J15b) y contra A3 (J15c); plancha inferior desde afuera por las ranuras {jT} "
+             f"(rectas sobre el eje del nervio, tabla de {_cmes(ctx, 'mesa_plancha_inf')}). Posición angular ±0,1° respecto de +x con plantilla."],
+            gd=[("straight", "1,0", None, "Rectitud de los cantos de apoyo del nervio (carga vertical por contacto)")])
+    p.build()
+    return p.h
+
+
 def _nota_cubo_bx(ctx, jc):
     """TT300-BX rev. 9c: uniones del cubo con las planchas (núcleo BX bx.mesa.soldaduras.cubo)."""
     g = ctx.g
     a_, b_ = ctx.weld_by_id(jc[0]), ctx.weld_by_id(jc[1])
+    if M3_.topo_mesa(g):                 # rev. 9i (Rev. J)
+        RGc_ = ((((g.bx or {}).get("mesa") or {}).get("soldaduras") or {}).get("ranuras") or {}).get("cubo") or {}
+        jT_ = ", ".join(jids(ctx, "Cierre de la plancha")) or "J18"
+        return (f"Rev. J: soldar a la plancha SUPERIOR con {jc[0]}: filete z{fm(a_['z'], 0)} todo alrededor del canto exterior superior del cubo, por dentro con la mesa abierta (plancha boca abajo), antes de cerrar; "
+                f"y con {jc[1]}: filete z{fm(b_['z'], 0)} en el agujero central Ø{fm(g.hole_top, 0)} " + ("del disco central (después de J19)" if ctx.m.get("mesa_disco") else "de la plancha superior") + ", desde arriba con la mesa cerrada. "
+                + (f"A la plancha INFERIOR por {RGc_.get('n', 14)} ranuras {jT_} curvas {fm(RGc_.get('ancho', 15) if RGc_.get('ancho') else 15, 0)} × {fm(RGc_.get('L', 30), 0)} sobre la pared (R{fm(RGc_.get('r', 0), 1)}), desde afuera; la cara inferior del cubo queda limpia y en contacto con la plancha (≤ 1 mm). " if RGc_ else "")
+                + "Buje montado después de soldar y aliviar; luego mandrinar H7 con la mesa armada y aliviada; Ra 1,6." + _nota_cubo_respaldo_j19(ctx))
     S_, E_ = a_["pjp"]
     return (f"Soldar a la plancha inferior con {jc[0]}: PJP en T con bisel 45° × {fm(S_, 0)} en el canto exterior inferior de la pared del cubo (E = {fm(E_, 0)}) y filete de refuerzo z{fm(a_['refuerzo'], 0)}, desde arriba con la mesa abierta; "
             f"a la plancha superior con {jc[1]}: filete z{fm(b_['z'], 0)} todo alrededor en el agujero central Ø{fm(g.hole_top, 0)} {'del disco central ' + ctx.code('mesa_disco').replace(CODE + '-', '').replace('-' + REV, '') + ' (después de J19)' if ctx.m.get('mesa_disco') else 'de la plancha'}, sobre la cara superior del cubo, desde arriba con la mesa cerrada "
@@ -394,7 +526,8 @@ def sheet_cubo(ctx):
     s = p.s
     on = ["mesa_cubo"]
     zt = z0 + g.hw
-    jc = jids(ctx, "Cubo – plancha inferior", "Cubo – plancha superior")
+    CONTc = bool(M3_.topo_mesa(g))
+    jc = ([w_["id"] for w_ in ctx.welds if w_["id"] in ("J17a", "J17b")] if CONTc else jids(ctx, "Cubo – plancha inferior", "Cubo – plancha superior"))
 
     def planta(V, p):
         s.centerlines(V.P(0, 0, zt), P["D_hub"] / 2 * V.scale, 6)
@@ -407,7 +540,9 @@ def sheet_cubo(ctx):
     p.gd_in("corte", "surf", "perp", "0,10", "A", at=[(P["D_hub"] / 2 - 15, 0, zt), (-P["D_hub"] / 2 + 15, 0, zt), (P["D_hub"] / 2 - 15, 0, z0)], d=[(0, 0, 1), (0, 0, 1), (0, 0, -1)])
 
     def corte(V, p):
-        if jc:
+        if jc and CONTc:                 # rev. 9i: J17a = filete del canto exterior SUPERIOR del cubo contra la plancha superior (por dentro)
+            w_out(p, jc[0], V, (P["D_hub"] / 2, 0, zt), "right", dy=22)
+        elif jc:
             w_out(p, jc[0], V, (P["D_hub"] / 2, 0, z0), "right", prep="45°", dy=-12)
             if len(jc) > 1:
                 wb_ = ctx.weld_by_id(jc[1])

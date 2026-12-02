@@ -4,7 +4,7 @@ Solo se usan con el bloque bx.mesa.plancha_entera del JSON (g.mesa_entera); sin 
 import math, sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from pie_common import *
-from hojas_base import ranuras_cierre
+from hojas_base import ranuras_cierre, conflictos_j18_lamina
 from pie_a import wd
 from soldadura_det import add_prep
 import modelo3d_tt300c as M3
@@ -43,7 +43,7 @@ def _planta(ctx, p, z, on, a0, pitch, sg, extra_draw=None, r_in=None):
         s.centerlines(V.P(c3), g.Rt * V.scale, 8)
         s.line(V.P(c3), V.P(polar(g.Rt + 40, -a0) + (z,)), "EJE")            # +x de la mesa (modelo girado −a0)
         qx_ = V.P(polar(g.Rt + 40, -a0) + (z,))
-        s.text("+x (mesa)", (qx_[0] + 1, qx_[1] - 2 if sg > 0 else qx_[1] + 5), T_N, "TOP_LEFT")
+        s.text("+x (mesa)", (qx_[0] + 1, qx_[1] - 2 if sg > 0 else qx_[1] - 2), T_N, "TOP_LEFT")
         rh = g.d_pin / 2
 
         def ext_line(pa, r_to):              # pa: ángulo en el papel (el modelo lo ve con sg·pa)
@@ -95,17 +95,24 @@ def _arc_slot_xy(R, th, L, w, n=10):
 
 
 def _ranuras_planta(ctx, RG, z, a0, on, jtxt):
-    """TT300-BX rev. 9g (Rev. H): dibuja TODAS las ranuras J18 en la planta de la plancha superior, a escala (modelo girado −a0)."""
+    """TT300-BX rev. 9g (Rev. H): dibuja TODAS las ranuras J18 en la planta de la plancha que cierra la mesa (superior hasta la rev. 9h; INFERIOR desde la
+    rev. 9i, con las ranuras rectas de los tramos rectos y las curvas del cilindro A3 y de la pared del cubo), a escala (modelo girado −a0)."""
     g, D, P = ctx.g, ctx.D, ctx.P
     ang = [float(a) for a in D["nervios"]]
     w = float(RG["ancho"])
 
     def draw(V, p):
         s = p.s
-        for a in RG["almas"]:
+        for a in RG["almas"] + ([RG["cubo"]] if RG.get("cubo") else []):
             for k in range(int(a["n"])):
                 th = math.radians(float(a["a0_deg"]) + float(a["paso_deg"]) * k - a0)
-                s.pline([V.P((x, y, z)) for x, y in _arc_slot_xy(float(a["r"]), th, float(a["L"]), w)], "VIS", closed=True)
+                if a.get("recta"):        # rev. 9i: tramo recto (cuerda) de A1/A2: ranura recta perpendicular a la bisectriz del vano, centrada en r_eje
+                    re_, h_ = float(a["r_eje"]), (float(a["L"]) - w) / 2
+                    cx_, cy_ = re_ * math.cos(th), re_ * math.sin(th)
+                    tx_, ty_ = -math.sin(th), math.cos(th)
+                    s.pline([V.P((x, y, z)) for x, y in _stadium_xy((cx_ - h_ * tx_, cy_ - h_ * ty_), (cx_ + h_ * tx_, cy_ + h_ * ty_), w / 2)], "VIS", closed=True)
+                else:
+                    s.pline([V.P((x, y, z)) for x, y in _arc_slot_xy(float(a["r"]), th, float(a["L"]), w)], "VIS", closed=True)
         for t_ in RG["tramos"]:
             k_ = int(t_["cada_k_nervios"])
             for j in range(0, len(ang), k_):
@@ -114,6 +121,22 @@ def _ranuras_planta(ctx, RG, z, a0, on, jtxt):
                     r0_, r1_ = c - t_["L"] / 2 + w / 2, c + t_["L"] / 2 - w / 2
                     s.pline([V.P((x, y, z)) for x, y in _stadium_xy((r0_ * math.cos(ph), r0_ * math.sin(ph)), (r1_ * math.cos(ph), r1_ * math.sin(ph)), w / 2)], "VIS", closed=True)
     return draw
+
+
+def texto_conflictos_j18(ctx):
+    """Rev. J: nota de compatibilidad de las ranuras J18 (plancha inferior) con la lámina inoxidable de la interfaz BX (tapones, junta de paneles, costura)."""
+    C = conflictos_j18_lamina(ctx)
+    base = "Interfaz BX: las J18 quedan BAJO la lámina inoxidable; llenas, esmeriladas a ras y planeadas (planitud 0,20) ANTES de presentar la lámina."
+    if not C:
+        return base
+    det = []
+    if C["n_tapones"]:
+        det.append(f"{C['n_tapones']} tapones Ø{fm(C['d_tapon'], 0)} solapan ranuras (solape máx. {fm(max(v for _, _, v in C['tapones']), 1)} mm)")
+    if C["n_junta"]:
+        det.append(f"la junta de paneles de la lámina (y = 0) pasa sobre {C['n_junta']} ranuras ({', '.join(C['junta'])})")
+    if C["n_costura_int"]:
+        det.append(f"la costura interior de la lámina (R{fm(C['R_costura_int'], 0)}) cruza las {C['n_costura_int']} ranuras del cubo")
+    return base + (" CONFLICTOS: " + "; ".join(det) + ". PENDIENTE del calculista (GEN-009): aceptarlos sobre la J18 esmerilada (MT local) o desplazar los tapones (separación ≥ 4·Ø)." if det else " Sin cruces con tapones, junta de paneles ni costuras.")
 
 
 def sheet_sup(ctx):
@@ -127,7 +150,10 @@ def sheet_sup(ctx):
     rs_ = DC["plancha"]["agujero_sup"] / 2 if DC else rh_
     p = Pieza(ctx, ["mesa_plancha_sup"], f"MESA: PLANCHA SUPERIOR ENTERA Ø{f(P['D_top'])} × {f(tt)} CON {g.N_pin} AGUJEROS Ø{f(g.d_pin)} H7", fmt="auto")
     on = ["pse"]
-    jj = jids(ctx, "Cierre de la plancha")
+    RGall_ = (((getattr(g, "bx", None) or {}).get("mesa") or {}).get("soldaduras") or {}).get("ranuras") or {}
+    CONT = RGall_.get("plancha") == "inferior"     # rev. 9i (Rev. J): la superior es la base del armado, unida con filetes; sin ranuras
+    jj = [] if CONT else jids(ctx, "Cierre de la plancha")
+    jF = ([w_["id"] for w_ in ctx.welds if w_["id"] in ("J14", "J15", "J17a")] if CONT else [])
     jP = ctx.weld_find("Pasadores de empuje")
     jD = jids(ctx, "Disco central torneado") if DC else []
 
@@ -135,7 +161,7 @@ def sheet_sup(ctx):
         hx = (g.insp_pcd / 2 * math.cos(math.radians(330 - a0)), g.insp_pcd / 2 * math.sin(math.radians(330 - a0)), zt - g.cb_t)
         V.note_hole(hx, g.insp_drill / 2, -40, "6 × M8-6H", ext=(g.R_pin - g.d_pin - g.insp_pcd / 2) * V.scale, on=on,
                     lines=[f"6 × M{fm(g.insp_d, 0)}-6H pasante (taladro Ø{fm(g.insp_drill, 1)})", f"en el fondo del rebaje, PCD Ø{fm(g.insp_pcd, 0)}, 30° + 60°·k desde +x"])
-    RGp_ = (((getattr(g, "bx", None) or {}).get("mesa") or {}).get("soldaduras") or {}).get("ranuras") or {}
+    RGp_ = {} if CONT else RGall_
     dr_sl = _ranuras_planta(ctx, RGp_, zt, a0, on, jj[0] if jj else "J18") if RGp_ else None
     ex_ = (lambda V, p_: (dr_sl(V, p_), (None if DC else m8(V, p_)))) if dr_sl else (None if DC else m8)
     p.vs("planta", on, "top", lv=(1, 2, 1, 1), extra=(25, 0, 45, 10), draw=_planta(ctx, p, zt, on, a0, pitch, 1, ex_, r_in=rh_), title="PLANTA (girada: 1.er agujero sobre la horizontal" + (f"; {int(RGp_['n_total'])} ranuras {jj[0] if jj else 'J18'} dibujadas)" if RGp_ else ")"), hatch=False, w=4.0, mins=0.1, **({"maxs": 0.04} if RGp_ else {}),
@@ -166,8 +192,8 @@ def sheet_sup(ctx):
                  auto=dict(text={round(tt - g.cb_t, 1): f"({f(tt - g.cb_t)})"}))
         p.ra_in("det_c", "Ra 6,3", [(g.hole_top / 2 + 22, 0, zt - g.cb_t), (g.hole_top / 2 + 12, 0, zt - g.cb_t), (g.cb_D / 2 + 12, 0, zt), (g.cb_D / 2 + 20, 0, zt)], (0, 0, 1))
     _tabla_agujeros(ctx, p, "vista desde la cara superior")
-    rc_ = ranuras_cierre(ctx)
-    RG_ = (((getattr(g, "bx", None) or {}).get("mesa") or {}).get("soldaduras") or {}).get("ranuras") or {}
+    rc_ = [] if CONT else ranuras_cierre(ctx)
+    RG_ = {} if CONT else RGall_
     rtx_ = (f"{fm(RG_['ancho'], 0)} × L con extremos semicirculares R{fm(RG_['ancho'] / 2, 1)}, sin respaldo, relleno completo {fm(RG_['relleno'], 0)}; separación entre centros ≥ 2·L" if RG_ else "22 × 80 a paso 250")
     if jj and RG_:
         add_prep(p, "det_j18", wd(ctx, jj[0]))
@@ -175,12 +201,17 @@ def sheet_sup(ctx):
         p.table_block(f"RANURAS DE CIERRE {jj[0] if jj else ''} ({rtx_}; eje de la ranura sobre el eje del alma o nervio)" + (f"; las del tramo 1 se abren en el bisel de J19" if DC else ""),
                       [("Elemento", 30, "L"), ("Ubicación", 72, "L"), ("Ángulos", 44, "L"), ("L [mm]", 14, "R"), ("Cant", 12, "R")],
                       [[a, b_, c_, fm(r5[0], 0), str(n_)] for a, b_, c_, n_, *r5 in rc_] + [["TOTAL", f"largo total {fm(sum(r_[3] * r_[4] for r_ in rc_), 0)} mm", "", "", str(sum(r_[3] for r_ in rc_))]], bold_rows=(len(rc_),))
-    else:
+    elif not CONT:
         p.table_block(f"RANURAS DE CIERRE {jj[0] if jj else ''} ({rtx_}; eje de la ranura sobre el eje del alma o nervio)", [("Elemento", 34, "L"), ("Ubicación", 70, "L"), ("Ángulos", 46, "L"), ("Cant", 14, "R")],
                       [[a, b_, c_, str(n_)] for a, b_, c_, n_, *_ in rc_] + [["TOTAL", "", "", str(sum(r_[3] for r_ in rc_))]], bold_rows=(len(rc_),))
-    p.tables(jj + jD + ([jP["id"]] if jP else []))
+    p.tables(jj + jF + jD + ([jP["id"]] if jP else []))
     U_ = (D.get("pasadores_empuje") or {}).get("union")
-    p.notes([f"Plancha ENTERA de una pieza Ø{f(2 * g.Rt)} × {f(tt)} (TT300-BX rev. 7c, decisión del mandante 19-11-2026): sin anillo de pasadores, sin empalmes CJP de segmentos y sin unión soldada plancha–anillo. "
+    TPm_ = (((getattr(g, "bx", None) or {}).get("mesa") or {}).get("soldaduras") or {}).get("topologia") or {}
+    cmes_ = lambda k_: _cc(ctx, k_) if ctx.m.get(k_) else k_
+    nota_cont_ = (f"Rev. J (TT300-BX rev. 9i, cambio del mandante 01-12-2026): esta plancha es la BASE DEL ARMADO (boca abajo, cara superior sobre la mesa de armado) y queda unida a los atiesadores SOLO con filetes por AMBOS costados, "
+                  f"soldados por dentro con la mesa abierta: {', '.join(jF) or 'J14/J15/J17a'} (nervios continuos {cmes_('mesa_nervio0')}, tramos rectos {cmes_('mesa_alma0')}/{cmes_('mesa_alma1')}, cilindro {cmes_('mesa_alma2')} y canto exterior del cubo {cmes_('mesa_cubo')}). "
+                  f"SIN RANURAS NI DESTAJES en esta plancha: el cierre de la mesa es por la plancha inferior {_cc(ctx, 'mesa_plancha_inf')} con las ranuras J18 desde afuera (tabla en esa lámina).") if CONT else None
+    p.notes(([nota_cont_] if nota_cont_ else []) + [f"Plancha ENTERA de una pieza Ø{f(2 * g.Rt)} × {f(tt)} (TT300-BX rev. 7c, decisión del mandante 19-11-2026): sin anillo de pasadores, sin empalmes CJP de segmentos y sin unión soldada plancha–anillo. "
              f"Compra: plancha de {f(tt)} mm de AL MENOS {f(2 * g.Rt)} × {f(2 * g.Rt)} (ASTM A572 Gr. 50, Z35, UT ASTM A578 nivel B).",
              (f"Contorno Ø{f(2 * g.Rt)} ±1,5 por plasma/oxicorte (ISO 9013 clase 3). Agujero central con BISEL {fm(DC['junta']['alfa'], 0)}° +10°/−0° de corte térmico (plasma u oxicorte con cabezal de bisel; rev. 9f, pedido del mandante 23-11-2026): "
               f"Ø{fm(2 * rh_, 0)} ±{fm(DC['plancha']['tol'], 1)} en la cara inferior (raíz de J19: abertura R = {fm(DC['junta']['R'], 0)} con el disco Ø{fm(DC['D'], 0)}) y Ø{fm(2 * rs_, 0)} en la superior; esmerilar escoria y bisel (metal brillante 25 mm). "
@@ -198,10 +229,12 @@ def sheet_sup(ctx):
               f"Largo L de cada elemento = el mínimo con FU ≤ 1 para su corte horizontal (rev. 9h, decisión del mandante 25-11-2026; L ≥ 2·ancho = {fm(RG_.get('L_min', 30), 0)}); la carga vertical pasa por CONTACTO directo de la plancha sobre los cantos. "
               f"Soldadas en taller desde arriba (plana) con la plancha apretada contra los cantos (≤ 1 mm, OBLIGATORIO en todo el canto): relleno completo fundido al canto y a las dos paredes, esmerilado a ras; VT 100 % y MT 100 % (UT no practicable), ISO 5817-C. "
               f"Ranuras dibujadas en la planta (posiciones en la tabla «RANURAS DE CIERRE»); no modeladas en 3D."
-              if RG_ else f"Soldadura de cierre sobre almas y nervios por ranuras ({jj[0] if jj else 'J18'}): 22 × 80 a paso 250, posiciones en la tabla «RANURAS DE CIERRE» (PROPUESTA, confirmar); no modeladas en 3D."),
+              if RG_ else ("Sin ranuras de cierre en esta plancha (Rev. J; ver nota 1): unión a los atiesadores y al cubo solo por filetes, tamaños en la tabla de soldaduras." if CONT else
+                           f"Soldadura de cierre sobre almas y nervios por ranuras ({jj[0] if jj else 'J18'}): 22 × 80 a paso 250, posiciones en la tabla «RANURAS DE CIERRE» (PROPUESTA, confirmar); no modeladas en 3D.")),
              *([f"{jj[0] if jj else 'J18'}: {RG_['calificacion']}. La calificación precede a la producción."] if RG_ else []),
              "UT de recepción de la plancha ASTM A578 nivel B y Z35 (EN 10164) por el esfuerzo en espesor de los pasadores (antes: solo en el anillo).",
-             "Distorsión: soldar la plancha superior en último lugar, con la mesa apoyada plana; verificar planitud 0,5. Paralelismo entre caras de la mesa: CON-009."
+             ("Distorsión: la plancha superior es la base del armado; soldar los filetes por dentro en secuencia simétrica (cubo hacia afuera, nervios opuestos), con la plancha embridada a la mesa de armado; verificar planitud 0,5 después de cerrar y aliviar. Paralelismo entre caras de la mesa: CON-009."
+              if CONT else "Distorsión: soldar la plancha superior en último lugar, con la mesa apoyada plana; verificar planitud 0,5. Paralelismo entre caras de la mesa: CON-009.")
              + (f" Planitud 0,5 en toda la cara superior con el disco {_cc(ctx, 'mesa_disco')} soldado y J19 esmerilada a ras." if DC else "")],
             gd=[("pos", "Ø0,3", "A", "Agujeros de los pasadores: posición respecto del eje del agujero central (A)" + (f"; con la mesa armada, A = eje del agujero Ø{f(g.hole_top)} H12 del disco {_cc(ctx, 'mesa_disco')}, centrado en el cubo" if DC else "") + "; PCD y ángulos: cotas teóricamente exactas (en recuadro)"),
                 ("flat", "0,5", None, "Planitud de la cara superior")])
@@ -220,14 +253,23 @@ def sheet_inf(ctx):
     on = ["pie"]
     jj = jids(ctx, "Barras de tope – plancha inferior")
     jP = ctx.weld_find("Pasadores de empuje")
-    p.vs("planta", on, "bottom", lv=(1, 2, 1, 1), extra=(25, 0, 45, 10), draw=_planta(ctx, p, z0, on, a0, pitch, -1), title="VISTA INFERIOR (cara de apoyo; girada: 1.er agujero sobre la horizontal)", hatch=False, w=4.0, mins=0.1,
+    RGi_ = (((getattr(g, "bx", None) or {}).get("mesa") or {}).get("soldaduras") or {}).get("ranuras") or {}
+    if RGi_.get("plancha") != "inferior":
+        RGi_ = {}
+    j18 = jids(ctx, "Cierre de la plancha") if RGi_ else []
+    dr_sl = _ranuras_planta(ctx, RGi_, z0, a0, on, j18[0] if j18 else "J18") if RGi_ else None
+    p.vs("planta", on, "bottom", lv=(1, 2, 1, 1), extra=(25, 0, 45, 10), draw=_planta(ctx, p, z0, on, a0, pitch, -1, dr_sl),
+         title="VISTA INFERIOR (cara de apoyo; girada: 1.er agujero sobre la horizontal" + (f"; {int(RGi_['n_total'])} ranuras {j18[0] if j18 else 'J18'} dibujadas)" if RGi_ else ")"), hatch=False, w=4.0, mins=0.1,
          auto=dict(hole_rmin=g.d_pin / 2 + 1, hole_pos=False, verts=False, only_extents=True, text={round(2 * g.Rt, 1): f"Ø{f(2 * g.Rt)} ±1,5"}))
     am_ = [pitch * (k_ + 0.5) for k_ in (20, 21, 19, 22, 18)]
-    p.datum_in("planta", "surf", "A", at=[(ri * math.cos(math.radians(a_)), ri * math.sin(math.radians(a_)), z0) for a_ in am_],
+    if RGi_:                             # rev. 9i: las ranuras del cubo ocupan el borde del agujero en la planta; el datum A va en el detalle B (cara del agujero)
+        p.datum_in("det_c", "surf", "A", at=[(ri, 0, z0 + 6), (ri, 0, z0 + 9), (ri, 0, z0 + 14)], d=(-1, 0, 0))
+    else:
+     p.datum_in("planta", "surf", "A", at=[(ri * math.cos(math.radians(a_)), ri * math.sin(math.radians(a_)), z0) for a_ in am_],
                d=[(-math.cos(math.radians(a_)), -math.sin(math.radians(a_)), 0) for a_ in am_])
     p.gd_in("planta", "callout", "pos", "Ø0,3", "A", prefix=f"{g.N_pin} × Ø{f(g.d_pin)}")
     x_a, x_b = ri - 25, g.Rt + 25
-    p.ra_in("corte", "Ra 3,2", [(ri + 90, 0, z0), (g.R_pin - g.d_pin / 2 - 60, 0, z0)], (0, 0, -1))
+    p.ra_in("corte", "Ra 3,2", [(ri + 90, 0, z0), (g.R_pin - g.d_pin / 2 - 60, 0, z0), (ri + 60, 0, z0), (g.R_pin - g.d_pin / 2 - 100, 0, z0)], (0, 0, -1))
     p.gd_in("corte", "surf", "flat", "0,20", None, at=[(ri + 120, 0, z0), (g.R_pin - g.d_pin / 2 - 100, 0, z0)], d=(0, 0, -1))
 
     def corte(V, p):
@@ -238,9 +280,24 @@ def sheet_inf(ctx):
          title="CORTE A-A (radial por el agujero 1, con rotura)", hs=0.5, w=1.2, mins=0.5, maxs=0.5, auto=False)
     p.detail("det_c", "corte", (ri + 6, 0, z0 + tbo / 2), 30, "B", lv=(1, 2, 1, 1), title="DETALLE B: BORDE DEL AGUJERO CENTRAL (REBAJE DEL COLLAR)", maxs=5.0)
     _tabla_agujeros(ctx, p, "posiciones en el sistema de la mesa; la vista inferior las muestra en espejo")
-    p.tables(jj + ([jP["id"]] if jP else []))
+    nsl_ = []
+    if RGi_:                             # rev. 9i (Rev. J): la plancha inferior cierra la mesa con las ranuras J18 desde afuera
+        rc_ = ranuras_cierre(ctx)
+        if j18:
+            add_prep(p, "det_j18", wd(ctx, j18[0]))
+        p.table_block(f"RANURAS DE CIERRE {j18[0] if j18 else 'J18'} ({fm(RGi_['ancho'], 0)} × L, extremos semicirculares R{fm(RGi_['ancho'] / 2, 1)}, sin respaldo, relleno completo {fm(RGi_['relleno'], 0)}; eje de la ranura sobre el eje del atiesador; "
+                      f"ángulos en el sistema de la mesa, la vista inferior los muestra en espejo)",
+                      [("Elemento", 30, "L"), ("Ubicación", 72, "L"), ("Ángulos", 44, "L"), ("L [mm]", 14, "R"), ("Cant", 12, "R")],
+                      [[a, b_, c_, fm(r5[0], 0), str(n_)] for a, b_, c_, n_, *r5 in rc_] + [["TOTAL", f"largo total {fm(sum(r_[3] * r_[4] for r_ in rc_), 0)} mm", "", "", str(sum(r_[3] for r_ in rc_))]], bold_rows=(len(rc_),))
+        Ls_ = " / ".join(sorted({fm(r_[4], 0) for r_ in rc_}, key=float))
+        nsl_ = [f"Rev. J (cambio del mandante 01-12-2026): esta plancha CIERRA la mesa; se une a los atiesadores desde AFUERA por {j18[0] if j18 else 'J18'} "
+                f"({int(RGi_['n_total'])} ranuras {fm(RGi_['ancho'], 0)} × L, L = {Ls_}; tabla «RANURAS DE CIERRE»): rectas sobre nervios y tramos rectos, curvas sobre el cilindro A3 y la pared del cubo. "
+                f"Unión en T a través de ranura SIN respaldo, NO precalificada (ancho < t + 8, AISC 360-22 §J2.3b): WPS calificada por ensayo (GEN-012). Corte a plasma antes de montar (ISO 9013 clase 3), eje ±1. "
+                f"L = mínimo con FU ≤ 1 (L ≥ {fm(RGi_.get('L_min', 30), 0)}); carga vertical por CONTACTO: plancha apretada contra los cantos (≤ 1 mm). Mesa volteada, posición plana; relleno completo, esmerilado a ras; VT + MT 100 %, ISO 5817-C.",
+                texto_conflictos_j18(ctx)]
+    p.tables(j18 + jj + ([jP["id"]] if jP else []))
     U_ = (D.get("pasadores_empuje") or {}).get("union")
-    p.notes([f"Plancha ENTERA de una pieza Ø{f(2 * g.Rt)} × {f(tbo)} (TT300-BX rev. 7c, decisión del mandante 19-11-2026): sin anillo de pasadores, sin empalmes CJP de segmentos y sin unión soldada plancha–anillo. "
+    p.notes(nsl_ + [f"Plancha ENTERA de una pieza Ø{f(2 * g.Rt)} × {f(tbo)} (TT300-BX rev. 7c, decisión del mandante 19-11-2026): sin anillo de pasadores, sin empalmes CJP de segmentos y sin unión soldada plancha–anillo. "
              f"Compra: plancha de {f(tbo)} mm de AL MENOS {f(2 * g.Rt)} × {f(2 * g.Rt)} con tolerancia de espesor solo positiva (ASTM A6/A6M), ASTM A572 Gr. 50, Z35, UT ASTM A578 nivel B.",
              f"Contorno Ø{f(2 * g.Rt)} ±1,5 por plasma/oxicorte (ISO 9013 clase 3). Agujero central Ø{f(2 * ri)} " + (f"PASANTE por el rebaje del collar (Ø{f(g.D_boss)} del collar + 2 × {fm(g.c_boss_r, 0)} mm); holgura radial {fm(g.c_boss_r, 0)} mm, axial {fm(g.c_boss_a, 0)} mm." if g.rebaje else "mandrinado para el buje."),
              f"{g.N_pin} agujeros Ø{f(g.d_pin)} H7 (+0,035/0) PASANTES en PCD Ø{f(2 * g.R_pin)} (tabla de agujeros): pretaladrar Ø80 y MANDRINAR/ESCARIAR a Ø{f(g.d_pin)} H7 EN LÍNEA con la plancha superior ({_cc(ctx, 'mesa_plancha_sup')}) "
@@ -319,7 +376,8 @@ def sheet_disco(ctx):
              f"Montaje y soldadura (secuencia del núcleo): " + " ".join(DC["secuencia"]),
              f"{j19[0] if j19 else 'J19'}: {J['tipo']}; bisel en la plancha {cS} ({DC['plancha']['corte']}); disco a escuadra; R = {fm(J['R'], 0)}, f = {fm(J['f'], 0)}; {J['tolerancias']}; {J['terminacion']}; END {J['END']}; nivel {J['nivel']}; "
              f"{int(J['sectores'])} sectores opuestos. Precalentamiento por la parte más gruesa (pared del cubo {fm(J['precalentamiento_t'], 0)} mm, fundida por la raíz; AWS D1.1:2020 Tabla 5.8): ver la tabla de soldaduras.",
-             f"Ranuras J18: ninguna en el disco; {DC['ranura_tramo1']['nota']}."],
+             (f"Ranuras J18: ninguna en el disco; {DC['ranura_tramo1']['nota']}." if DC.get("ranura_tramo1") else
+              "Ranuras J18: ninguna en el disco ni en la plancha superior (Rev. J: el cierre de la mesa es por la plancha inferior, desde afuera).")],
             gd=[("flat", f"{fm(DC['planitud'], 1)}", None, "Planitud de la cara superior del disco (A) después de tornear"),
                 ("par", "0,1", "A", "Fondo del rebaje de la tapa de inspección paralelo a la cara superior (A), al terminarlo en sitio")])
     p.build()

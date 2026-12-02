@@ -71,7 +71,7 @@ def partidas(ctx):
     out = []
     for r in lista.cut_rows(ctx):
         code, forma, dim = r[0], r[2], r[3]
-        if "rolada" in forma:              # pletina rolada: la partida es el desarrollo, no la envolvente
+        if "rolada" in forma or "cilindrada" in forma:   # rev. 9i: placa cilindrada (A3), ídem              # pletina rolada: la partida es el desarrollo, no la envolvente
             continue
         pd = _parse_partida(forma, dim)
         p = next((q for q in ctx.m.parts if q.code.replace(CODE + "-", "") == code), None)

@@ -38,6 +38,7 @@ const BX = (() => {
     Object.freeze({ letra: "G", fecha: "24-11-2026", rev_calculo: "9f", descripcion: "Cubo MES-011: J17b en el agujero del disco central MES-016 y cara superior del cubo como respaldo de J19 (solo textos de lámina; sin cambios de cálculo)" }),
     Object.freeze({ letra: "H", fecha: "24-11-2026", rev_calculo: "9g", descripcion: "Ranuras J18 de 15 × L sin respaldo (no precalificadas, WPS por ensayo; L 110 / 120 / 155 por elemento); se anulan las tiras MES-015, J18r y los destijeres superiores de los nervios; ranuras dibujadas en MES-001" }),
     Object.freeze({ letra: "I", fecha: "25-11-2026", rev_calculo: "9h", descripcion: "Ranuras J18: largo mínimo por elemento con FU ≤ 1 para el corte horizontal propio, con la excentricidad e (A1 y A2 30, A3 45; nervios 30 / 55 / 115; 70 ranuras, 3850 mm); el vertical pasa por contacto" }),
+    Object.freeze({ letra: "J", fecha: "01-12-2026", rev_calculo: "9i", descripcion: "Mesa: nervios continuos, A1/A2 en tramos rectos, A3 cilindrada; superior con filetes (sin ranuras), cierre por la plancha inferior con ranuras J18 desde afuera (mandante 01-12-2026)" }),
   ]);
   const REV_PLANOS = REVISIONES_PLANOS[REVISIONES_PLANOS.length - 1].letra;
 
@@ -84,6 +85,7 @@ const BX = (() => {
     ["Fu_pr", "Calidad por pieza: Fu de los anillos de pasadores (rev. 7: 0 = el global; rev. 6: 450)", "MPa", 0, 0, 800, 5],
     ["bx_mesa_entera", "Mesa: planchas superior e inferior de UNA pieza por nivel (rev. 7c, decisión del mandante 19-11-2026). 1 = plancha completa Ø D_top × t con los N_pin agujeros Ø d_pin H7 de los pasadores en la misma pieza (exige t_pr = t_top = t_bot; sin anillo de pasadores, sin empalmes CJP de segmentos y sin unión plancha–anillo); 0 = disco Ø 2·R_anillo,int + anillo de pasadores en 4 segmentos de 90° con empalmes CJP y unión soldada plancha–anillo (revisiones anteriores)", "–", 1, 0, 1, 1],
     ["bx_D_disco", "Mesa (rev. 9f): diámetro del disco central torneado MES-016 de la plancha superior (canto a escuadra, apoyado entero en la cara superior del cubo, que es el respaldo de la CJP J19). Rango admisible: Ø rebaje de la tapa + 2·20 ≤ D ≤ 2·(R_cubo − 6 − 6); fuera de él la fila geométrica del disco falla. Por defecto 280 (a confirmar por el mandante)", "mm", 280, 200, 400, 2],
+    ["bx_mesa_cont", "Mesa (rev. 9i, cambio del mandante 01-12-2026): 1 = nervios radiales CONTINUOS del cubo al anillo exterior, almas A1/A2 en tramos rectos (cuerdas) entre nervios, alma exterior A3 de placa cilindrada; la plancha SUPERIOR se suelda primero con filetes por ambos costados (sin ranuras) y la INFERIOR cierra la mesa con ranuras J18 soldadas desde afuera; 0 = rev. 9h (nervios por tramos, almas anulares, ranuras en la plancha superior)", "–", 1, 0, 1, 1],
     ["Fy_base", "Calidad por pieza: Fy de la plancha base (rev. 7: 0 = el global, A572 Gr. 50; rev. 6: 345). Con el refuerzo de esquina o el collar (globales) se usa la menor", "MPa", 0, 0, 690, 5],
     ["Fu_base", "Calidad por pieza: Fu de la plancha base (rev. 7: 0 = el global; rev. 6: 450)", "MPa", 0, 0, 800, 5],
     ["Fy_boxE", "Calidad por pieza: Fy del soporte del ojal E: paredes traseras, muñones y tapas superior e inferior (rev. 7: 0 = el global, A572 Gr. 50; rev. 6: 345). CJP de las paredes sobre el refuerzo: la menor", "MPa", 0, 0, 690, 5],
@@ -161,6 +163,7 @@ const BX = (() => {
   const active = (P) => ifOpt(P) === 2;
   const lamOn = (P) => Math.round(P.bx_disc_modo == null ? 1 : P.bx_disc_modo) === 1;   // modo 1: lámina de 3 mm soldada (por defecto)
   const meOn = (P) => Math.round(P.bx_mesa_entera == null ? 1 : P.bx_mesa_entera) === 1;   // rev. 7c: mesa de plancha entera por nivel (por defecto)
+  const mcOn = (P) => meOn(P) && Math.round(P.bx_mesa_cont == null ? 1 : P.bx_mesa_cont) === 1;   // rev. 9i (Rev. J): nervios continuos, almas A1/A2 en cuerdas, A3 cilindrada; cierre por la plancha inferior
   const meOk = (P) => P.t_pr === P.t_top && P.t_top === P.t_bot;                              // la plancha entera tiene un solo espesor
   const meMsg = (P) => "TT300-BX: mesa de plancha entera (bx_mesa_entera = 1) exige t_pr = t_top = t_bot (una sola plancha por nivel con los agujeros de los pasadores); hay t_pr = " + P.t_pr + ", t_top = " + P.t_top + ", t_bot = " + P.t_bot + " mm. Iguale los espesores o use bx_mesa_entera = 0 (disco + anillo de pasadores en segmentos)";
   // Bloque «mesa» del JSON (generador de planos): plancha entera por nivel o disco + anillo. Las masas del núcleo (massesMesa) ya suman el disco Ø 2·R_anillo,int
@@ -1501,23 +1504,28 @@ const BX = (() => {
     for (let i = 0; i < n; i++) if (r[i] >= P.D_hub / 2 && r[i] <= P.R_rib) { if (q[i] > qpk) { qpk = q[i]; rpk = r[i]; } q0pk = Math.max(q0pk, q0[i]); }
     return { hw, N, M, I, Rd, qpk, rpk, q0pk, ribF: (a, b) => integ(a, b, q), Q1at: (x) => Math.abs(Q1[idx(x)]) };
   }
-  function ranurasOf(P, R) {
-    const t = P.t_top, w = RAN.w, N = Math.round(P.N_rib), rings = TT_.parseRings(P.rings), rh = P.D_hub / 2, tw = P.t_web, tr = P.t_rib;
+  function ranurasOf(P, R, Hkn) {
+    const CONT = mcOn(P);   // rev. 9i (Rev. J): las ranuras pasan a la plancha INFERIOR (cierre desde afuera); la superior va con filetes por ambos costados
+    const t = CONT ? P.t_bot : P.t_top, w = RAN.w, N = Math.round(P.N_rib), rings = TT_.parseRings(P.rings), rh = P.D_hub / 2, tw = P.t_web, tr = P.t_rib;
     const kOk = (k) => (k >= 1 && N % k === 0 ? k : 1);
+    if (CONT && (Hkn == null) && R && R.__Hpiv != null) Hkn = R.__Hpiv;
     const capJ = Math.min(0.6 * P.FEXX / 2.0, 0.6 * Math.min(P.Fy, P.FEXX) / 1.5), D = R && R.W > 0 && R.Ri != null ? j18Dem(P, R) : null;
     const pickL = (F, fuera, Lfb) => { if (!D) return Lfb; let L = RAN.Lmin; while (F / (tw * Math.max(1, L - fuera)) > RAN.FUobj * capJ + 1e-9 && L < 400) L += RAN.paso; return L; };
     const rsA = [rh].concat(rings, [P.D_top / 2]);
     const almas = rings.map((r, i) => {
-      const k = kOk(RAN.kAlma[i] || 1), n = N / k, vano = 2 * Math.PI * r / N, trib = 2 * Math.PI * r / n;
+      const cuerda = CONT && i + 1 < rings.length;   // rev. 9i: A1/A2 en tramos rectos entre nervios (14 piezas por anillo), A3 cilindro
+      const k = CONT ? 1 : kOk(RAN.kAlma[i] || 1), n = N / k, vano = 2 * Math.PI * r / N, trib = 2 * Math.PI * r / n;
       const faja = (r - rsA[i]) / 2 + (i + 1 === rings.length ? rsA[i + 2] - r : (rsA[i + 2] - r) / 2);
       const qh = D ? D.Q1at(r) * faja / D.hw : null, F = D ? qh * trib : null, L = pickL(F, 0, RAN.Lalma[i] || RAN.Lmin);
-      return { elemento: "Alma A" + (i + 1), r, n, L, L_ef: L, cada_k_vanos: k, paso: 2 * Math.PI * r / n, a0_deg: 180 / N, paso_deg: 360 / n, trib, vano, curva: true,
-        faja, q_h: qh, F, fu: D ? F / (tw * L) / capJ : null, libre_nervio: (vano - tr) / 2 - L / 2 };
+      const hc = Math.PI / N, Lc = 2 * r * Math.sin(hc), Lcara = Lc - tr / Math.cos(hc);   // cuerda entre ejes de nervios y entre caras
+      return { elemento: "Alma A" + (i + 1) + (cuerda ? " (tramos rectos)" : CONT ? " (cilindro)" : ""), r, n, L, L_ef: L, cada_k_vanos: k, paso: 2 * Math.PI * r / n, a0_deg: 180 / N, paso_deg: 360 / n, trib, vano, curva: !cuerda,
+        recta: cuerda, r_eje: cuerda ? r * Math.cos(hc) : r, cuerda: cuerda ? Lc : null, cuerda_caras: cuerda ? Lcara : null, flecha: cuerda ? r * (1 - Math.cos(hc)) : null,
+        faja, q_h: qh, F, fu: D ? F / (tw * L) / capJ : null, libre_nervio: cuerda ? Lcara / 2 - L / 2 : (vano - tr) / 2 - L / 2 };
     });
     const rs = [rh].concat(rings), tramos = [];
     for (let i = 0; i + 1 < rs.length; i++) {
-      const a = rs[i], b = rs[i + 1], Lt = b - a, cW = tw / 2 + RAN.gap, c0 = i === 0 ? RAN.cHub : cW, c1 = cW, k = kOk(RAN.kTramo[i] || 1);
-      const F = D ? D.ribF(a, b) * k : null, fuera = i === 0 ? Math.max(0, -c0) : 0;   // tramo 1: ranura desde R(cubo − 7); los 7 mm sobre el cubo no traspasan al nervio
+      const a = rs[i], b = rs[i + 1], Lt = b - a, cW = tw / 2 + RAN.gap, c0 = i === 0 ? (CONT ? cW : RAN.cHub) : cW, c1 = cW, k = kOk(RAN.kTramo[i] || 1);
+      const F = D ? D.ribF(a, b) * k : null, fuera = i === 0 ? Math.max(0, -c0) : 0;   // rev. 9h: tramo 1 desde R(cubo − 7) (bisel de J19); rev. 9i (inferior): desde la cara del cubo + 5
       const L = pickL(F, fuera, RAN.Ltramo[i] || RAN.Lmin), s0 = Math.max(RAN.s0, 2 * L);
       const m = Math.max(1, Math.floor(Lt / s0)), sp = (Lt - c0 - c1) / m, Li = Math.min(L, m > 1 ? sp - 1 : sp);
       const cen = Array.from({ length: m }, (_, j) => (i === 0 ? a + c0 + Li / 2 + j * sp : a + c0 + sp * (j + 0.5)));
@@ -1525,17 +1533,29 @@ const BX = (() => {
       tramos.push({ elemento: "Nervios, tramo " + (i + 1), r0: a, r1: b, largo_tramo: Lt, m, L: Li, L_ef: Lef, F: F != null ? F / m : null, fu: D ? F / m / (tw * Lef) / capJ : null, centros: cen, r_int: rIn, r_ext: rOut, cada_k_nervios: k, n: m * N / k, trib: Lt / m * k,
         sep_transversal: 2 * Math.PI * rIn / N * k, paso: m > 1 ? sp : null, libre_alma: Math.min(i === 0 ? Infinity : rIn - (a + tw / 2), b - tw / 2 - rOut) });
     }
-    const all = almas.concat(tramos), Ls = all.map((q) => q.L);
-    const lin = almas.map((q) => ({ elemento: q.elemento, paso: q.paso, L: q.L })).concat(tramos.filter((q) => q.m > 1).map((q) => ({ elemento: q.elemento, paso: q.paso, L: q.L })));
+    // rev. 9i (Rev. J): unión cubo–plancha inferior por ranuras J18 sobre la pared del cubo (la plancha inferior cierra la mesa; el canto exterior del cubo
+    // queda dentro): n = N ranuras curvas al centro de los vanos, sobre el eje de la corona de apoyo R(agujero de la plancha)…R_cubo; la ranura funde en la cara
+    // inferior del cubo en todo su ancho (pared > ancho). Demanda: la reacción del pivote H completa en esta plancha (como J17a), q = H/(π·r) (máximo del anillo).
+    let cubo = null;
+    if (CONT) {
+      const hg = R && R.hubG, rI = hg ? hg.Drb / 2 : (P.D_piv + 30) / 2, rS = (rI + rh) / 2, n = N, trib = 2 * Math.PI * rS / n, H = Hkn != null ? Hkn : null;
+      const q = H != null ? H * 1e3 / (Math.PI * rS) : null, F = q != null ? q * trib : null, Af = (L) => w * (L - w) + Math.PI * w * w / 4;
+      let L = RAN.Lmin; if (F != null) while (F / Af(L) > RAN.FUobj * capJ + 1e-9 && L < 200) L += RAN.paso;
+      cubo = { elemento: "Cubo (pared, corona R" + nf(rI, 0) + "–R" + nf(rh, 0) + ")", r: rS, r_agujero: rI, r_cubo: rh, n, L, L_ef: L, paso: trib, a0_deg: 180 / N, paso_deg: 360 / n, curva: true, trib, H_kN: H, q, F,
+        area: Af(L), fu: F != null ? F / Af(L) / capJ : null, borde_int: rS - w / 2 - rI, borde_ext: rh - (rS + w / 2), libre_nervio: (trib - tr) / 2 - L / 2 };
+    }
+    const all = almas.concat(tramos).concat(cubo ? [cubo] : []), Ls = all.map((q) => q.L);
+    const lin = almas.concat(cubo ? [cubo] : []).map((q) => ({ elemento: q.elemento, paso: q.paso, L: q.L })).concat(tramos.filter((q) => q.m > 1).map((q) => ({ elemento: q.elemento, paso: q.paso, L: q.L })));
     const sepLong = lin.reduce((m, q) => (!m || q.L / q.paso > m.L / m.paso ? q : m), null);
     const lstL = all.map((q) => q.elemento.replace("Nervios, ", "") + " " + nf(q.L, 0)).join(", ");
     return { tipo: "soldadura de penetración en ranura: unión en T a través de ranura, sin respaldo, NO PRECALIFICADA (ancho " + w + " < t + 8 = " + (t + 8) + ", AISC 360-22 §J2.3b); WPS calificada por ensayo",
       precalificada: false, ancho: w, ancho_precal_min: t + 8, holgura_lado: (w - tw) / 2, t_alma: tw, relleno: t, prof_ancho: t / w, L: Math.min(...Ls), L_min: RAN.Lmin, cap: capJ, demanda: D ? { q_pico: D.qpk, r_pico: D.rpk, q_pico_sin_e: D.q0pk, M_e: D.M / 1e6, h_w: D.hw } : null, L_min_usado: Math.min(...Ls), L_max_usado: Math.max(...Ls), L_por_elemento: lstL,
       extremos: "semicirculares (R = ancho/2 = " + nf(w / 2, 1) + ")", paso_objetivo: RAN.s0, sep_long: sepLong, paso_min: Math.min(...lin.map((q) => q.paso)), sep_transversal_min: 4 * w, sep_transversal: Math.min(...tramos.map((q) => q.sep_transversal)),
       libre_nervio_min: Math.min(...almas.map((q) => q.libre_nervio)), libre_alma_min: Math.min(...tramos.map((q) => q.libre_alma)), filete_J15: P.w_web,
-      almas, tramos, n_total: all.reduce((x, q) => x + q.n, 0), largo_total: all.reduce((x, q) => x + q.n * q.L, 0),
+      almas, tramos, cubo, plancha: CONT ? "inferior" : "superior", t_plancha: t, n_total: all.reduce((x, q) => x + q.n, 0), largo_total: all.reduce((x, q) => x + q.n * q.L, 0),
       respaldo: "sin respaldo (rev. 9g): ranura de " + w + " centrada en el canto del alma o nervio de " + tw + " (holgura " + nf((w - tw) / 2, 1) + " por lado); relleno fundido al canto y a las dos paredes, esmerilado a ras",
-      ejecucion: "en taller, desde arriba (posición plana), con la plancha superior presentada y apretada contra los cantos (separación ≤ 1 mm OBLIGATORIA: la carga vertical pasa por contacto directo y las ranuras solo traspasan el corte horizontal; rev. 9h); ranura llena por completo y fundida al canto superior del alma o nervio y a las dos paredes; esmerilada a ras",
+      ejecucion: CONT ? "en taller, desde afuera con la mesa volteada (cara inferior hacia arriba, posición plana), con la plancha inferior presentada y apretada contra los cantos (separación ≤ 1 mm OBLIGATORIA: la carga vertical pasa por contacto directo y las ranuras solo traspasan el corte horizontal); ranura llena por completo y fundida al canto del alma, nervio o cilindro (en el cubo, a su cara) y a las dos paredes; esmerilada a ras ANTES de soldar la lámina inoxidable y del planeado final de la cara de apoyo (rev. 9i)"
+        : "en taller, desde arriba (posición plana), con la plancha superior presentada y apretada contra los cantos (separación ≤ 1 mm OBLIGATORIA: la carga vertical pasa por contacto directo y las ranuras solo traspasan el corte horizontal; rev. 9h); ranura llena por completo y fundida al canto superior del alma o nervio y a las dos paredes; esmerilada a ras",
       calificacion: "WPS calificada por ensayo (AWS D1.1/D1.1M:2020 cláusula 6, PQR): probeta de taller con la misma geometría (plancha de " + t + " con ranura " + w + " × " + RAN.Lmin + " (el largo mínimo usado) sobre un alma de " + tw + ", sin respaldo), seccionada transversalmente y macroatacada: fusión completa en el canto del alma y en las dos paredes, sin falta de fusión en las esquinas de la raíz",
       END: "VT 100 % · MT 100 % (UT no practicable en esta geometría)", nivel: "ISO 5817-C",
       norma: "AISC 360-22 §J2.3b (límites de la ranura precalificada: no se cumplen, ancho < t + 8), §J2.4 (Tabla J2.5), §J4.2; AWS D1.1/D1.1M:2020 cláusula 6 (calificación de la WPS por ensayo)" };
@@ -1553,6 +1573,20 @@ const BX = (() => {
     const tb = Math.min(P.t_top, wallTop), qb = (Hkn || 0) * 1e3 / (Math.PI * rH);
     let zb = Math.max(zminJ(tb), 8); while (zb < P.t_top - 2 && qb / (0.7071 * zb) > 0.85 * Fw) zb += 2;
     const capR = (P.D_piv + 60) / 2, prot = 3, clr = rH - zb + prot - capR;
+    if (mcOn(P)) {   // rev. 9i (Rev. J): el cubo se suelda primero a la plancha SUPERIOR por dentro (filete J17a en su canto exterior, accesible antes de cerrar);
+      // a la plancha inferior, por ranuras J18 sobre su pared desde afuera (ranurasOf: elemento «cubo»). J17b (agujero del disco) y J19 no cambian.
+      const tt = Math.min(P.t_top, wallTop), qf = (Hkn || 0) * 1e3 / (Math.PI * rh);
+      let zf = Math.max(zminJ(tt), P.w_web); while (zf < 16 && qf / (0.7071 * zf) > 0.85 * Fw) zf += 2;
+      const dReqF = Math.max(19, zf + 3 + 5), destF = 5 * Math.ceil(dReqF / 5 - 1e-9);
+      return { H_kN: Hkn, Fw, cont: true,
+        J17a: { tipo: "filete en T todo alrededor del canto exterior del cubo contra la cara interior de la plancha superior (soldado por dentro, con la mesa abierta, antes de cerrar con la plancha inferior)", z: zf, r: rh, largo: 2 * Math.PI * rh, q: qf, t_pared: wallTop, t_plancha: P.t_top, z_min: zminJ(tt), fu: qf / (0.7071 * zf * Fw),
+          acceso: "por dentro, con la plancha superior boca abajo y la mesa abierta (antes de montar la plancha inferior)", norma: "AISC 360-22 §J2.2 y §J2.4 (Tabla J2.5), Tabla J2.4 (mínimo por la parte más delgada); ASME BTH-1-2020 §3-3.4 (0,60FEXX/(1,20Nd))" },
+        J17b: { tipo: "filete todo alrededor en el agujero central Ø" + hole + " del disco central torneado de la plancha superior (rev. 9f), sobre la cara superior del cubo", en_disco: true, z: zb, r: rH, largo: 2 * Math.PI * rH, q: qb, t_pared: wallTop, t_plancha: P.t_top, z_min: zminJ(tb), z_max: P.t_top - 2, fu: qb / (0.7071 * zb * Fw),
+          acceso: "desde arriba por el agujero central, después de voltear la mesa cerrada; el buje se monta después de soldar y aliviar", tapa_R: capR, holgura_tapa: clr,
+          norma: "AISC 360-22 §J2.2 (filete en agujeros), Tabla J2.4 (mínimo por la parte más delgada), §J2.2b (máximo t − 2 a lo largo del borde del agujero), §J2.4; ASME BTH-1-2020 §3-3.4" },
+        destijer_cubo: destF, destijer_req: dReqF, destijer_esquina: "superior",
+        destijer_norma: "AISC 360-22 §J1.6 (agujeros de acceso: alto ≥ máx(t; 19 mm)); el destijer de la esquina SUPERIOR del nervio contra el cubo libra el filete J17a (z + 3) con 5 mm de holgura (rev. 9i)" };
+    }
     const dReq = Math.max(19, Math.max(Sa + 3, za + 3) + 5), dest = 5 * Math.ceil(dReq / 5 - 1e-9);
     return { H_kN: Hkn, Fw, J17a: { tipo: "PJP en T con bisel simple 45° en el canto exterior de la pared del cubo (sin respaldo) + filete de refuerzo", S: Sa, E: Ea, z_refuerzo: za, r: rh, largo: 2 * Math.PI * rh, q: qa, t_pared: wallBot, t_plancha: P.t_bot, E_min: emin(ta), fu: qa / (Ea * Fw),
         acceso: "desde arriba, con la mesa abierta (antes de montar la plancha superior)", norma: "AISC 360-22 §J2.1a (PJP: E = S − 3 en bisel 45°, Tabla J2.1), Tabla J2.3 (E mín. por la parte más delgada), §J2.4 (Tabla J2.5); ASME BTH-1-2020 §3-3.4 (0,60FEXX/(1,20Nd)); AWS D1.1/D1.1M:2020 Figura 5.2 (PJP en bisel simple, unión en T)" },
@@ -1601,14 +1635,19 @@ const BX = (() => {
         precalentamiento_t: tPre, wps: "WPS-P30",
         norma: "AISC 360-22 §J2.1 y Tabla J2.5 (CJP: resistencia del metal base); AWS D1.1/D1.1M:2020 Figura 5.1 (B-U4a), Tabla 5.3 (respaldo de acero del Grupo II) y Tabla 5.8 (precalentamiento por la parte más gruesa: la pared del cubo, fundida por la raíz)" },
       plancha: { agujero: 2 * rRaiz, agujero_sup: 2 * rSup, tol: A.tol_agujero, bisel_tol: "+10°/−0°", corte: "plasma u oxicorte con bisel 45° (ISO 9013 clase 3), Ø" + nf(2 * rRaiz, 0) + " ±" + nf(A.tol_agujero, 1) + " en la cara inferior (Ø" + nf(2 * rSup, 0) + " en la superior), bisel 45° +10°/−0°; esmerilar escoria y bisel (metal brillante 25 mm)" },
-      ranura_tramo1: { r0: r1in, r1: r1out, L: tr1.L, ancho: RG.ancho, n: tr1.n, solape: rSup - r1in, L_sobre_nervio: r1out - rh, libre_raiz: r1in - rRaiz, nota: "el extremo interior de las " + tr1.n + " ranuras J18 del tramo 1 (" + RG.ancho + " × " + nf(tr1.L, 0) + ", desde R" + nf(r1in, 0) + ") queda dentro del ancho superior del bisel de J19 (R" + nf(Rd, 0) + "–R" + nf(rSup, 0) + ") y fuera de su raíz (R" + nf(Rd, 0) + "–R" + nf(rRaiz, 0) + ", sobre el cubo): la ranura se abre en el bisel y ambas se rellenan en una secuencia continua (J19 hasta la entrada de la ranura y luego la ranura); largo sobre el nervio R" + nf(rh, 0) + "–R" + nf(r1out, 0) + " = " + nf(r1out - rh, 0) + " mm (los " + nf(rh - r1in, 0) + " mm interiores funden en la cara del cubo)" },
+      ranura_tramo1: mcOn(P) ? null : { r0: r1in, r1: r1out, L: tr1.L, ancho: RG.ancho, n: tr1.n, solape: rSup - r1in, L_sobre_nervio: r1out - rh, libre_raiz: r1in - rRaiz, nota: "el extremo interior de las " + tr1.n + " ranuras J18 del tramo 1 (" + RG.ancho + " × " + nf(tr1.L, 0) + ", desde R" + nf(r1in, 0) + ") queda dentro del ancho superior del bisel de J19 (R" + nf(Rd, 0) + "–R" + nf(rSup, 0) + ") y fuera de su raíz (R" + nf(Rd, 0) + "–R" + nf(rRaiz, 0) + ", sobre el cubo): la ranura se abre en el bisel y ambas se rellenan en una secuencia continua (J19 hasta la entrada de la ranura y luego la ranura); largo sobre el nervio R" + nf(rh, 0) + "–R" + nf(r1out, 0) + " = " + nf(r1out - rh, 0) + " mm (los " + nf(rh - r1in, 0) + " mm interiores funden en la cara del cubo)" },
       masa, masa_nota: "disco terminado (agujero y rebaje descontados, M8 no)", tocho: { d: D + 2 * A.sobremedida, t, nota: "recorte central (Ø" + nf(2 * rRaiz, 0) + " abajo / Ø" + nf(2 * rSup, 0) + " arriba) de la propia plancha superior (misma colada y espesor)" },
       H_kN: Hkn, q_junta: q, tau_junta: q / t, q_agujero: qB, tau_agujero: qB / t, Fv,
       torneado: { decision: "POR DEFECTO, A CONFIRMAR POR EL MANDANTE: disco torneado completo ANTES de soldar (cara superior A, Ø" + (2 * rHole) + " H12, Ø" + nf(D, 0) + " ±0,3 a escuadra) SALVO el rebaje Ø" + (2 * rCb) + " y su fondo, que se tornean con sobremedida (Ø" + (2 * rCb - 2 * A.sm_lado) + ": " + A.sm_lado + " mm por lado; profundidad " + nf(A.cb_t - A.sm_fondo, 1) + ": " + nf(A.sm_fondo, 1) + " mm en el fondo) y se terminan DESPUÉS de J19, J17b y el alivio de tensiones con un cabezal portátil de refrentar y mandrinar centrado en el agujero Ø" + (2 * rHole) + "; los 6 agujeros M8 se taladran y roscan al final, con plantilla en el rebaje terminado",
         sm_lado: A.sm_lado, sm_fondo: A.sm_fondo,
         razon: "la CJP J19 queda a " + nf(borde, 0) + " mm del asiento Ø" + (2 * rCb) + " (R" + nf(Rd, 0) + " − R" + nf(rCb, 0) + "): su contracción radial y el giro del canto pueden mover el asiento y su fondo más que el juego de la tapa (1 mm por lado) y la tolerancia de la profundidad (+0,2/0); no se fija a priori un valor de distorsión, por eso el asiento se termina después de soldar y aliviar, referido al agujero Ø" + (2 * rHole) + " (centrado en el cubo)",
         alternativa: "variante, si el mandante la prefiere: tornear el disco completo antes de soldar y verificar el asiento después del alivio (Ø" + (2 * rCb) + " H12, profundidad " + A.cb_t + " +0,2/0, fondo paralelo a A 0,1); si queda fuera, refrentar o mandrinar en sitio con el mismo cabezal portátil" },
-      secuencia: ["1) Cortar el agujero central de la plancha superior con bisel 45° (plasma u oxicorte con cabezal de bisel): Ø" + nf(2 * rRaiz, 0) + " ±" + nf(A.tol_agujero, 1) + " en la cara inferior, Ø" + nf(2 * rSup, 0) + " en la superior, 45° +10°/−0°; esmerilar (metal brillante 25 mm). El recorte es el tocho del disco.",
+      secuencia: mcOn(P) ? ["1) Cortar el agujero central de la plancha superior con bisel 45° (plasma u oxicorte con cabezal de bisel): Ø" + nf(2 * rRaiz, 0) + " ±" + nf(A.tol_agujero, 1) + " en la cara inferior, Ø" + nf(2 * rSup, 0) + " en la superior, 45° +10°/−0°; esmerilar (metal brillante 25 mm). El recorte es el tocho del disco.",
+        "2) Rev. 9i: plancha superior boca abajo sobre la mesa de armado; el disco va en el agujero (sobre la mesa de armado) y el cubo encima, centrado (mandril en el agujero Ø" + (P.D_piv + 30) + "), con la abertura de raíz R = " + A.R + " en todo el contorno; puntear. Armar y soldar por dentro nervios, almas y cilindro con filetes por ambos costados y el filete del cubo J17a.",
+        "3) Cerrar con la plancha inferior (ranuras J18 desde afuera, tabla de MES-003); voltear la mesa (cara superior arriba).",
+        "4) Soldar J19 en " + A.sectores + " sectores opuestos (paso peregrino), plana desde arriba, con la raíz fundida en la cara del cubo; esmerilar J19 a ras.",
+        "5) Soldar J17b (filete z" + (zb || "") + " en el agujero Ø" + (2 * rHole) + " del disco, sobre el cubo, desde arriba).",
+        "6) Alivio de tensiones de la mesa; terminar el rebaje Ø" + (2 * rCb) + " H12 × " + A.cb_t + " +0,2/0 con el cabezal portátil centrado en el Ø" + (2 * rHole) + "; taladrar y roscar los 6 × M8 con plantilla; montar el buje, el pivote, la tapa retenedora y la tapa de inspección."] : ["1) Cortar el agujero central de la plancha superior con bisel 45° (plasma u oxicorte con cabezal de bisel): Ø" + nf(2 * rRaiz, 0) + " ±" + nf(A.tol_agujero, 1) + " en la cara inferior, Ø" + nf(2 * rSup, 0) + " en la superior, 45° +10°/−0°; esmerilar (metal brillante 25 mm). El recorte es el tocho del disco.",
         "2) Cerrar la mesa con la plancha superior sobre el cubo, las almas y los nervios (ranuras J18 de " + RG.ancho + " × L sin respaldo, L por elemento: tabla de MES-001); soldar J18 de las ranuras, salvo las " + tr1.n + " del tramo 1.",
         "3) Presentar el disco sobre la cara del cubo, centrado (eje del Ø" + (2 * rHole) + " a Ø1 del eje del cubo: mandril en el agujero Ø" + (P.D_piv + 30) + "), abertura de raíz R = " + A.R + " en todo el contorno; puntear en 8 puntos opuestos.",
         "4) Soldar J19 en " + A.sectores + " sectores opuestos (paso peregrino), plana desde arriba, con la raíz fundida en la cara del cubo; a continuación, las " + tr1.n + " ranuras J18 del tramo 1 desde su entrada en el bisel de J19; esmerilar J19 a ras.",
@@ -1617,31 +1656,57 @@ const BX = (() => {
   }
   function weldRows(P, R, checks) {
     const out = []; if (!meOn(P)) return out;
-    const at = (g, re) => checks.find((q) => q.grp === g && re.test(q.name)), RG = ranurasOf(P, R), Nd = P.Nd, FwA = 0.6 * P.FEXX / 2.0, FvW = 0.6 * Math.min(P.Fy, P.FEXX) / 1.5;
+    const at = (g, re) => checks.find((q) => q.grp === g && re.test(q.name)), CONT = mcOn(P), cB0 = at("Pivote", /^Aplastamiento del buje en el cubo de la mesa/);
+    const H0 = cB0 ? cB0.dem * (P.D_piv + 30) * P.L_bush / 1e3 : null, RG = ranurasOf(P, R, H0), Nd = P.Nd, FwA = 0.6 * P.FEXX / 2.0, FvW = 0.6 * Math.min(P.Fy, P.FEXX) / 1.5;
     const cW = at("Mesa", /^Soldadura alma\/nervio–plancha \(2 filetes\)/), cT = at("Mesa", /^Corte en nervios radiales/), cV = at("Mesa", /^Fluencia local de almas/), cMin = at("Soldaduras", /^Filete mínimo almas\/nervios–planchas/);
-    const all = RG.almas.concat(RG.tramos), REFJ = RG.norma;
-    if (cW) cW.name += " [TT300-BX rev. 9c: filetes J14/J15 solo a la plancha inferior y al cubo; la plancha superior va por las ranuras J18, filas BX siguientes]";
+    const all = RG.almas.concat(RG.tramos).concat(RG.cubo ? [RG.cubo] : []), REFJ = RG.norma, PL = "plancha " + RG.plancha;
+    if (cW) cW.name += CONT ? " [TT300-BX rev. 9i: filetes J14/J15 a ambos costados SOLO contra la plancha superior (armado sobre ella); la plancha inferior cierra por las ranuras J18, filas BX siguientes]"
+      : " [TT300-BX rev. 9c: filetes J14/J15 solo a la plancha inferior y al cubo; la plancha superior va por las ranuras J18, filas BX siguientes]";
     if (cW && cT && cV && RG.demanda) {   // rev. 9h (Rev. I): J18 = unión en T a través de ranura 15 × L sin respaldo (no precalificada); demanda horizontal propia de cada elemento, L mínimo con FU ≤ 1
-      const DM = RG.demanda, capJ = RG.cap, w = RG.ancho, t = P.t_top, qv = cV.dem * Math.min(P.t_web, P.t_rib);
+      const DM = RG.demanda, capJ = RG.cap, w = RG.ancho, t = RG.t_plancha, qv = cV.dem * Math.min(P.t_web, P.t_rib);
       const REFT = "AISC 360-22 §J2.4 (metal base y de aporte en el plano de fusión, Tabla J2.5), §J4.2 (fluencia por corte); ASME BTH-1-2020 §3-3.4; J18 no precalificada: resistencia sujeta a la WPS calificada por ensayo";
       const BAS = "flujo de corte del modelo sándwich axisimétrico del núcleo (corte en los " + P.N_rib + " nervios, h_w = " + nf(DM.h_w, 0) + " mm) más la componente excéntrica de 1.er armónico M = φ·W·e = " + nf(DM.M_e, 0) + " kN·m (reacción lineal M·r/I sobre el anillo de apoyo), tomada también solo por los nervios";
-      all.forEach((e) => {
+      if (RG.cubo && RG.cubo.F != null) { const e = RG.cubo;   // rev. 9i: unión cubo–plancha inferior por ranuras sobre la pared del cubo
+        out.push({ after: cW, row: { kind: "fu", grp: "Mesa", sys: "est", bx: true, name: "BX · Ranuras de cierre J18 sobre la pared del cubo (plancha inferior, desde afuera; " + e.n + " ranuras curvas " + w + " × " + nf(e.L, 0) + " en R" + nf(e.r, 0) + "): reacción del pivote a calado",
+          formula: "τ = F/A_fusión ≤ mín(0,60·F_EXX/2,00; 0,60·F_y/1,50); F = q·l_trib, q = H/(π·r) = " + nf(e.q, 0) + " N/mm (H = " + nf(e.H_kN, 1) + " kN completa en esta plancha, como J17a), l_trib = " + nf(e.trib, 0) + " mm → F = " + nf(e.F / 1e3, 1) + " kN; A_fusión = área de la ranura sobre la cara del cubo (pared " + nf(e.r_cubo - e.r_agujero, 0) + " > ancho) = w·(L − w) + π·w²/4 = " + nf(e.area, 0) + " mm²; L = el menor múltiplo de " + RAN.paso + " ≥ " + RAN.Lmin + " con FU ≤ 1,00",
+          dem: e.F / e.area, cap: capJ, unit: "MPa", ref: "AISC 360-22 §J2.3 (área efectiva de corte de la soldadura de ranura en el plano de la superficie de contacto), Tabla J2.5; ASME BTH-1-2020 §3-3.4; rev. 9i" } });
+      }
+      RG.almas.concat(RG.tramos).forEach((e) => {
         const alma = /^Alma/.test(e.elemento);
         out.push({ after: cW, row: { kind: "fu", grp: "Mesa", sys: "est", bx: true, name: "BX · Ranuras de cierre J18 (unión en T a través de ranura " + w + " × L, sin respaldo, no precalificada): traspaso del corte horizontal al canto del alma o nervio, " + e.elemento + " (L = " + nf(e.L, 0) + ", " + e.n + " ranuras" + (e.cada_k_nervios > 1 ? ", cada " + e.cada_k_nervios + " nervios" : e.cada_k_vanos > 1 ? ", en vanos alternados" : "") + ")",
           formula: "τ = F/(t_alma·L_ef) ≤ mín(0,60·F_EXX/2,00; 0,60·F_y/1,50); " + (alma ? "F = q_h·l_trib, q_h = |Q₁(R" + nf(e.r, 0) + ")|·faja/h_w = " + nf(e.q_h, 1) + " N/mm (corte tangencial de la componente excéntrica; faja radial " + nf(e.faja, 0) + " mm), l_trib = " + nf(e.trib, 0) + " mm"
             : "F = ∫q(r)·dr en R" + nf(e.r0, 0) + "–R" + nf(e.r1, 0) + (e.cada_k_nervios > 1 ? " × " + e.cada_k_nervios + " nervios" : "") + " (" + BAS + ")") + " = " + nf(e.F / 1e3, 1) + " kN; L = " + nf(e.L, 0) + " mm (el menor múltiplo de " + RAN.paso + " ≥ " + RAN.Lmin + " con FU ≤ 1,00)" + (e.L_ef !== e.L ? ", L_ef = " + nf(e.L_ef, 0) + " mm sobre el nervio (el resto funde en la cara del cubo)" : "") + ", t_alma = " + P.t_web + " mm; el vertical q_v pasa por contacto (fila informativa)",
           dem: e.F / (P.t_web * e.L_ef), cap: capJ, unit: "MPa", ref: REFT } });
       });
-      const g1 = all.reduce((m, e) => { const f = e.F / (2 * t * (e.L - w)); return !m || f > m.f ? { e, f } : m; }, null);
-      out.push({ after: cW, row: { kind: "fu", grp: "Mesa", sys: "est", bx: true, name: "BX · Ranuras de cierre J18: corte en las caras de fusión con la plancha superior (2 paredes × " + t + " × (L − ancho)), " + g1.e.elemento + " (L = " + nf(g1.e.L, 0) + ")",
+      const g1 = all.filter((e) => e.F != null).reduce((m, e) => { const f = e.F / (2 * t * (e.L - w)); return !m || f > m.f ? { e, f } : m; }, null);
+      out.push({ after: cW, row: { kind: "fu", grp: "Mesa", sys: "est", bx: true, name: "BX · Ranuras de cierre J18: corte en las caras de fusión con la " + PL + " (2 paredes × " + t + " × (L − ancho)), " + g1.e.elemento + " (L = " + nf(g1.e.L, 0) + ")",
         formula: "τ = F/(2·t·(L − w)) ≤ mín(0,60·F_EXX/2,00; 0,60·F_y/1,50); F = " + nf(g1.e.F / 1e3, 1) + " kN (horizontal del elemento); área eficaz = 2 × " + t + " × " + nf(g1.e.L - w, 0) + " = " + nf(2 * t * (g1.e.L - w), 0) + " mm² (solo los tramos rectos de las paredes; los extremos semicirculares no se cuentan)",
         dem: g1.f, cap: capJ, unit: "MPa", ref: REFT } });
-      out.push({ after: cW, row: { kind: "info", grp: "Mesa", sys: "est", bx: true, name: "BX · Ranuras J18: la carga vertical q_v pasa por contacto directo de la plancha superior sobre el canto de las almas y nervios (decisión del mandante 25-11-2026; informativa)",
+      out.push({ after: cW, row: { kind: "info", grp: "Mesa", sys: "est", bx: true, name: "BX · Ranuras J18: la carga vertical q_v pasa por contacto directo de la " + PL + " sobre el canto de las almas y nervios (decisión del mandante 25-11-2026; informativa)",
         formula: "q_v = " + nf(qv, 0) + " N/mm (fila del núcleo «Fluencia local de almas») en compresión: la plancha cargada queda siempre apretada contra los atiesadores; separación de armado ≤ 1 mm OBLIGATORIA en todo el canto (control antes de soldar J18), para que el contacto exista; las ranuras solo traspasan el corte horizontal",
         dem: qv, unit: "N/mm", ref: "Decisión del mandante 25-11-2026 (README_BX §13.13)" } });
       out.push({ after: cW, row: { kind: "info", grp: "Mesa", sys: "est", bx: true, name: "BX · Ranuras J18: flujo de corte máximo en los nervios con la excentricidad e de la carga (la fila del núcleo «Corte en nervios radiales» usa el modelo axisimétrico, sin e; informativa)",
         formula: "q_máx = " + nf(DM.q_pico, 0) + " N/mm en R" + nf(DM.r_pico, 0) + " (con e = " + P.e + " mm) frente a " + nf(DM.q_pico_sin_e, 0) + " N/mm sin e; las filas J18 de traspaso usan el flujo con e",
         dem: DM.q_pico, cap: DM.q_pico_sin_e, unit: "N/mm", ref: "Modelo sándwich axisimétrico del núcleo (globalBending) + 1.er armónico de M = φ·W·e" } });
+      if (CONT) {   // rev. 9i (Rev. J): estructura interior nueva (nervios continuos, A1/A2 en tramos rectos, A3 cilindro; superior con filetes)
+        const TP = topoOf(P, R), z = P.w_web, REFR = "Rev. 9i: cambio del mandante 01-12-2026 (README_BX §13.14)", qMax = Math.hypot(DM.q_pico, qv);
+        out.push({ after: cW, row: { kind: "fu", grp: "Mesa", sys: "est", bx: true, name: "BX · Filetes J14/J15 nervios, tramos rectos y cilindro – plancha superior (z" + z + " a ambos costados, continuos): flujo de corte con e y carga de línea",
+          formula: "f = √(q_h² + q_v²)/(2·0,707·z) ≤ 0,60·F_EXX/2,00; q_h = " + nf(DM.q_pico, 0) + " N/mm (máximo en los nervios con la excentricidad e, R" + nf(DM.r_pico, 0) + "), q_v = " + nf(qv, 0) + " N/mm (núcleo; en la plancha superior el filete la toma completa aunque haya contacto)",
+          dem: qMax / (2 * 0.7071 * z), cap: FwA, unit: "MPa", ref: "AISC 360-22 §J2.4, Ec. J2-4 (Tabla J2.5); ASME BTH-1-2020 §3-3.4; " + REFR } });
+        TP.cuerdas.forEach((c, i) => { const qvA = (R && R.fea && R.fea.top && R.fea.top.ringLine && R.fea.top.ringLine[i]) || qv, V = qvA * c.cuerda_ejes / 2;
+          out.push({ after: cW, row: { kind: "fu", grp: "Mesa", sys: "est", bx: true, name: "BX · Tramos rectos de " + c.alma + " (" + c.n + " × " + nf(c.largo, 0) + " entre caras de nervios): filetes z" + z + " a ambos lados en cada extremo contra el costado del nervio (J14c)",
+            formula: "τ = V/(2·0,707·z·h_w) ≤ 0,60·F_EXX/2,00; V = q_v·l/2 = " + nf(qvA, 0) + " × " + nf(c.cuerda_ejes, 0) + "/2 = " + nf(V / 1e3, 1) + " kN (tramo como viga simple entre nervios, sin contar el contacto con las planchas: conservador), h_w = " + nf(c.h, 0) + " mm",
+            dem: V / (2 * 0.7071 * z * c.h), cap: FwA, unit: "MPa", ref: "AISC 360-22 §J2.4; " + REFR } }); });
+        const C = TP.cilindro;
+        out.push({ after: cW, row: { kind: "geo", grp: "Mesa", sys: "est", bx: true, name: "BX · Cilindro " + C.alma + " (placa " + C.t + " cilindrada a R" + nf(C.r, 0) + "): deformación de conformado en frío sin tratamiento térmico",
+          formula: "ε = 50·t/R_f = 50 × " + C.t + "/" + nf(C.r, 0) + " = " + nf(C.eps_pct, 2) + " % ≤ 5 % (sin alivio por conformado); " + C.costura, dem: C.eps_pct, cap: C.eps_lim, unit: "%", ref: "ASME BPVC VIII-1 UCS-79 (criterio de referencia); AWS D1.1:2020 Figura 5.1 (B-U2); " + REFR } });
+        const rI = RG.cubo ? RG.cubo.r : null;
+        out.push({ after: cW, row: { kind: "info", grp: "Mesa", sys: "est", bx: true, name: "BX · Ranuras J18 en la cara de apoyo (plancha inferior): compatibilidad con la lámina inoxidable, sus tapones y costuras, y con los pasadores (informativa)",
+          formula: "Las " + RG.n_total + " ranuras se rellenan y esmerilan a ras (MT 100 %) ANTES del alivio, del planeado final (planitud 0,20) y de soldar la lámina: los tapones y las costuras de la lámina que caen sobre una ranura se funden en el relleno esmerilado (mismo metal base que la plancha); "
+            + (rI ? "la costura interior de la lámina (borde interior de la lámina) puede cruzar las ranuras del cubo (R" + nf(rI - RG.ancho / 2, 0) + "–R" + nf(rI + RG.ancho / 2, 0) + "); " : "")
+            + "las ranuras de A3 (R" + nf(RG.almas[RG.almas.length - 1].r, 0) + ") quedan a " + nf(P.R_pin - P.d_pin / 2 - RG.almas[RG.almas.length - 1].r - RG.ancho / 2, 0) + " mm de los agujeros de los pasadores (R" + nf(P.R_pin, 0) + ", Ø" + P.d_pin + ")",
+          dem: RG.n_total, unit: "–", ref: REFR } });
+      }
     }
     if (cMin) {
       const REFG = "Rev. 9g (decisión del mandante 24-11-2026): J18 unión en T a través de ranura, no precalificada; buena práctica de AISC 360-22 §J2.3b";
@@ -1659,10 +1724,17 @@ const BX = (() => {
     const cB = at("Pivote", /^Aplastamiento del buje en el cubo de la mesa/);
     if (cB) {
       const H = cB.dem * (P.D_piv + 30) * P.L_bush / 1e3, CB = cuboOf(P, H, R), A = CB.J17a, B = CB.J17b;
+      if (CB.cont) {   // rev. 9i: J17a = filete exterior del cubo contra la plancha superior (por dentro, antes de cerrar); la inferior va por ranuras J18 sobre la pared del cubo
+        out.push({ after: cB, row: { kind: "fu", grp: "Pivote", sys: "est", bx: true, name: "BX · Unión cubo–plancha superior J17a (filete z" + A.z + " todo alrededor del canto exterior del cubo, por dentro, antes de cerrar): reacción del pivote a calado",
+          formula: "f = H/(π·d·0,707·z) ≤ 0,60·F_EXX/(1,20·N_d); H = " + nf(H, 1) + " kN (completa en cada plancha), d = " + nf(2 * A.r, 0) + " mm (J17b y J19 dan un segundo camino, no se cuentan)", dem: A.q / (0.7071 * A.z), cap: CB.Fw, unit: "MPa", ref: A.norma } });
+        out.push({ after: cB, row: { kind: "geo", grp: "Pivote", sys: "est", bx: true, name: "BX · Unión cubo–plancha superior J17a: tamaño mínimo del filete por la parte más delgada (" + nf(Math.min(A.t_pared, A.t_plancha), 0) + " mm)",
+          formula: "z_mín (AISC 360-22 Tabla J2.4) = " + A.z_min + " ≤ z = " + A.z, dem: A.z_min, cap: A.z, unit: "mm", ref: "AISC 360-22 Tabla J2.4" } });
+      } else {
       out.push({ after: cB, row: { kind: "fu", grp: "Pivote", sys: "est", bx: true, name: "BX · Unión cubo–plancha inferior J17a (PJP en T, bisel 45° en la pared del cubo S" + A.S + "/E" + A.E + " + filete z" + A.z_refuerzo + "): reacción del pivote a calado",
         formula: "f = H/(π·r·E) ≤ 0,60·F_EXX/(1,20·N_d); H = " + nf(H, 1) + " kN (completa en cada plancha), r = " + nf(A.r, 0) + " mm; el filete de refuerzo no se cuenta", dem: A.q / A.E, cap: CB.Fw, unit: "MPa", ref: A.norma } });
       out.push({ after: cB, row: { kind: "geo", grp: "Pivote", sys: "est", bx: true, name: "BX · Unión cubo–plancha inferior J17a: garganta efectiva mínima de la PJP (parte más delgada " + nf(Math.min(A.t_pared, A.t_plancha), 0) + " mm) y bisel dentro de la pared del cubo (" + nf(A.t_pared, 0) + " mm junto al rebaje)",
         formula: "E_mín (Tabla J2.3) = " + A.E_min + " ≤ E = " + A.E + "; S = " + A.S + " ≤ t_pared − 5", dem: Math.max(A.E_min / A.E, A.S / (A.t_pared - 5)), cap: 1, unit: "–", ref: "AISC 360-22 §J2.1a, Tabla J2.3" } });
+      }
       out.push({ after: cB, row: { kind: "fu", grp: "Pivote", sys: "est", bx: true, name: "BX · Unión cubo–plancha superior J17b (filete z" + B.z + " en el agujero Ø" + nf(2 * B.r, 0) + (B.en_disco ? " del disco central torneado" : " de la plancha") + ", sobre la cara del cubo; accesible con la mesa cerrada): reacción del pivote a calado",
         formula: "f = H/(π·d·0,707·z) ≤ 0,60·F_EXX/(1,20·N_d); H = " + nf(H, 1) + " kN (completa en cada plancha), d = " + nf(2 * B.r, 0) + " mm", dem: B.q / (0.7071 * B.z), cap: CB.Fw, unit: "MPa", ref: B.norma } });
       out.push({ after: cB, row: { kind: "geo", grp: "Pivote", sys: "est", bx: true, name: "BX · Unión cubo–plancha superior J17b: tamaño del filete (mínimo por la parte más delgada, máximo t − 2 en el borde del agujero) y holgura a la tapa retenedora Ø" + nf(2 * B.tapa_R, 0),
@@ -1681,22 +1753,58 @@ const BX = (() => {
         geoD("respaldo = cara del cubo: margen más allá de la raíz (≥ " + C.margen_min + " mm)", "R_cubo − (R_disco + R) = " + nf(C.R_ext, 0) + " − " + nf(J.r_raiz, 0) + " = " + nf(C.margen, 0) + " ≥ " + C.margen_min, C.margen_min, C.margen);
         geoD("raíz de J19 entera sobre la cara superior del cubo", "R_cubo,int = " + nf(C.R_int, 0) + " < R_disco = " + nf(DC.R_inf, 0) + "; r_raíz,ext = " + nf(J.r_raiz, 0) + " ≤ R_cubo = " + nf(C.R_ext, 0), Math.max(J.r_raiz / C.R_ext, C.R_int / DC.R_inf), 1, "–");
         const RT = DC.ranura_tramo1;
+        if (RT) {
         out.push({ after: cB, row: { kind: "info", grp: "Pivote", sys: "est", bx: true, name: "BX · Disco central Ø" + nf(DC.D, 0) + ": raíz de J19 sobre el cubo y ranuras J18 del tramo 1 fuera de la raíz (informativa)",
           formula: "raíz R" + nf(DC.R_inf, 0) + "–R" + nf(J.r_raiz, 0) + " ≤ R_cubo = " + nf(C.R_ext, 0) + " (sobre la cara del cubo); inicio de la ranura R" + nf(RT.r0, 0) + " > r_raíz,ext = R" + nf(J.r_raiz, 0) + " (" + nf(RT.libre_raiz, 0) + " mm fuera de la raíz)",
           dem: J.r_raiz, cap: RT.r0, unit: "mm", ref: REFD } });
         out.push({ after: cB, row: { kind: "info", grp: "Pivote", sys: "est", bx: true, name: "BX · Disco central Ø" + nf(DC.D, 0) + ": ranuras J18 del tramo 1 abiertas en el bisel de J19 (informativa)",
           formula: "ranura " + DC.ranura_tramo1.ancho + " × " + nf(DC.ranura_tramo1.L, 0) + ": inicio R" + nf(DC.ranura_tramo1.r0, 0) + " ≤ borde superior del bisel de J19 (cara superior R" + nf(DC.R_inf, 0) + "–R" + nf(J.r_sup, 0) + "; solape " + nf(DC.ranura_tramo1.solape, 0) + " mm): se rellenan en una secuencia continua; largo sobre el nervio R" + nf(C.R_ext, 0) + "–R" + nf(DC.ranura_tramo1.r1, 0) + " = " + nf(DC.ranura_tramo1.L_sobre_nervio, 0) + " mm (el resto funde en la cara del cubo; la fila J18 de traspaso usa L = " + nf(DC.ranura_tramo1.L, 0) + ")",
           dem: DC.ranura_tramo1.r0, cap: J.r_sup, unit: "mm", ref: REFD } });
+        }
       }
-      out.push({ after: cB, row: { kind: "geo", grp: "Pivote", sys: "est", bx: true, name: "BX · Destijer de los nervios del tramo 1 contra el cubo: libra el cordón de J17a", formula: "máx(19; máx(S + 3; z + 3) + 5) = " + nf(CB.destijer_req, 0) + " ≤ destijer = " + CB.destijer_cubo + " mm", dem: CB.destijer_req, cap: CB.destijer_cubo, unit: "mm", ref: CB.destijer_norma } });
+      out.push({ after: cB, row: { kind: "geo", grp: "Pivote", sys: "est", bx: true, name: CB.cont ? "BX · Destijer superior de los nervios contra el cubo: libra el filete J17a" : "BX · Destijer de los nervios del tramo 1 contra el cubo: libra el cordón de J17a",
+        formula: CB.cont ? "máx(19; z + 3 + 5) = " + nf(CB.destijer_req, 0) + " ≤ destijer = " + CB.destijer_cubo + " mm" : "máx(19; máx(S + 3; z + 3) + 5) = " + nf(CB.destijer_req, 0) + " ≤ destijer = " + CB.destijer_cubo + " mm", dem: CB.destijer_req, cap: CB.destijer_cubo, unit: "mm", ref: CB.destijer_norma } });
     }
     return out.reverse();   // las filas se insertan una a una justo después de su ancla: al revés quedan en el orden de arriba
+  }
+  /* ---------------- Rev. 9i (Rev. J): estructura interior de la mesa (cambio del mandante 01-12-2026) ---------------- */
+  // «necesito que los rayos rojos (nervios radiales) sea una pieza continua […] la placa de 22 inferior y la superior se suelden directo a los atiesadores
+  // (sin destajes a la placa superior) por los costados laterales. Y los azules (almas A1 y A2) sean tramos rectos que se suelden por el interior. El anillo
+  // más externo (A3) será una placa cilindrada»; A3 de 8 mm «como hoy»; la plancha que cierra «se suelda por el exterior, dejar unas ranuras verticales».
+  // Supuestos a confirmar (README_BX §13.14): se arma sobre la plancha SUPERIOR (boca abajo), que queda con filetes por ambos costados; la INFERIOR cierra
+  // con ranuras J18 (la «ranura vertical» sobre cada atiesador); A3 con 1 costura vertical CJP B-U2 (V 60° con resanado), ubicada entre nervios.
+  function topoOf(P, R) {
+    if (!mcOn(P)) return null;
+    const N = Math.round(P.N_rib), rings = TT_.parseRings(P.rings), rh = P.D_hub / 2, hw = P.h_disc - P.t_top - P.t_bot, tw = P.t_web, tr = P.t_rib, hc = Math.PI / N, gap = 1;
+    const rA3 = rings[rings.length - 1], rho = 7.85e-6;
+    const nervio = { r0: rh + gap, r1: rA3 - tw / 2 - gap, largo: rA3 - tw / 2 - gap - (rh + gap), h: hw, t: tr, n: N, una_pieza: true };
+    const cuerdas = rings.slice(0, -1).map((r, i) => { const Lc = 2 * r * Math.sin(hc), Lcara = Lc - tr / Math.cos(hc) - 2 * gap;
+      return { alma: "A" + (i + 1), r, n: N, cuerda_ejes: Lc, largo: Lcara, flecha: r * (1 - Math.cos(hc)), r_medio: r * Math.cos(hc), angulo_extremo: 180 / N, h: hw, t: tw, masa_u: rho * Lcara * hw * tw }; });
+    const Rm = rA3, Ro = rA3 + tw / 2, eps = 50 * tw / Rm;   // deformación de conformado en frío de un cilindro (ASME BPVC VIII-1 UCS-79: ε = 50·t/R_f, %)
+    const cil = { alma: "A" + rings.length, r: rA3, t: tw, h: hw, D_ext: 2 * Ro, desarrollo: 2 * Math.PI * Rm, costuras: 1, costura: "1 costura vertical CJP en V simple 60° con resanado y soldada por ambos lados (AWS D1.1:2020 Figura 5.1, B-U2: verificar en la edición vigente), VT 100 % y UT 100 % (AWS D1.1:2020 cláusula 8, t ≥ 8 mm), esmerilada a ras por dentro y por fuera; ubicada al centro de un vano entre nervios",
+      eps_pct: eps, eps_lim: 5, masa: rho * 2 * Math.PI * Rm * hw * tw, proceso: "plancha de " + tw + " cortada a " + nf(hw, 0) + " × " + nf(2 * Math.PI * Rm + 20, 0) + " (desarrollo + 20 de recorte), cilindrada en frío a R" + nf(Rm, 0) + " (eje) en cilindradora de 3/4 rodillos con prerrolado de los extremos" };
+    return { rev: "9i", cambio: "01-12-2026", nervio, cuerdas, cilindro: cil, plancha_base_armado: "superior", plancha_cierre: "inferior",
+      supuestos: ["Se arma sobre la plancha SUPERIOR boca abajo: queda unida con filetes por ambos costados (sin ranuras ni destajes); la INFERIOR cierra la mesa y se une desde afuera por ranuras J18 sobre cada atiesador (la «ranura vertical» del mandante).",
+        "A1 y A2: " + N + " tramos rectos por anillo entre las caras de los nervios (vértices sobre R del alma en el eje de cada nervio; flecha " + cuerdas.map((c) => nf(c.flecha, 1)).join(" / ") + " mm); el FEA de la placa del núcleo los modela como anillos (apoyo lineal a R): diferencia de radio ≤ flecha, se acepta.",
+        "A3: placa de " + tw + " mm cilindrada (" + nf(eps, 2) + " % de deformación de conformado < 5 %: sin tratamiento térmico), 1 costura vertical CJP entre nervios.",
+        "Nervios: una pieza del cubo al cilindro A3 (" + nf(nervio.largo, 0) + " mm terminado); los tramos de A1/A2 son intercostales y se sueldan a los costados de los nervios."] };
   }
   function soldMesaOf(P, A) {
     if (!meOn(P)) return null;
     const cB = A && A.checks ? A.checks.find((q) => q.grp === "Pivote" && /^Aplastamiento del buje en el cubo de la mesa/.test(q.name)) : null;
-    const H = cB ? cB.dem * (P.D_piv + 30) * P.L_bush / 1e3 : null, RG = ranurasOf(P, A && A.R); 
+    const H = cB ? cB.dem * (P.D_piv + 30) * P.L_bush / 1e3 : null, RG = ranurasOf(P, A && A.R, H); 
     const CB = H != null ? cuboOf(P, H, A.R) : null, DC = discoCentralOf(P, H, CB ? CB.J17b.z : null, A && A.R);
+    if (mcOn(P)) {   // rev. 9i (Rev. J, cambio del mandante 01-12-2026): nervios continuos, almas A1/A2 en tramos rectos, A3 cilindrada; superior con filetes, inferior por ranuras
+      const TP = topoOf(P, A && A.R);
+      return { ranuras: RG, cubo: CB, disco_central: DC, topologia: TP,
+        almas_nervios: "rev. 9i: nervios CONTINUOS del cubo al cilindro A3 y almas A1/A2 en tramos rectos entre nervios; filetes J14 (almas y cilindro) y J15 (nervios) a AMBOS costados contra la plancha SUPERIOR, en los extremos contra nervios, cubo y cilindro, y J17a (cubo) por dentro con la mesa abierta; la plancha INFERIOR cierra la mesa y se une por las ranuras J18 soldadas desde afuera",
+        secuencia: ["1) Plancha superior boca abajo, planeada sobre la mesa de armado (cara superior abajo); disco central en su agujero y cubo encima, centrado; nervios continuos, tramos rectos de A1/A2 y cilindro A3 presentados con plantilla.",
+          "2) Por dentro, con la mesa abierta: J17a (cubo), J15 (nervios, ambos costados) y J14 (tramos rectos y cilindro, ambos costados) a la plancha superior; extremos de los tramos rectos contra los nervios (J14c), nervios contra el cubo (J15b) y contra el cilindro (J15c); costura vertical del cilindro (J16).",
+          "3) Pasadores de empuje montados en la plancha superior; cantos inferiores de nervios, tramos rectos, cilindro y cara inferior del cubo limpios (metal brillante), sin destijeres bajo las ranuras.",
+          "4) Cerrar con la plancha inferior (ranuras J18 de " + RG.ancho + " × L cortadas, sin respaldo; tabla de MES-003) apretada contra los cantos (≤ 1 mm); soldar J18 desde afuera en posición plana con la WPS calificada; esmerilar a ras.",
+          "5) Voltear la mesa: disco central J19 (4 sectores opuestos) y J17b, desde arriba.",
+          "6) J-P1 arriba y abajo; alivio; planeado de la cara inferior; mandrinado en línea del cubo y de los pasadores; rebaje de la tapa terminado en sitio y roscas M8 del disco; buje; lámina inoxidable sobre la cara inferior (J18 ya esmeriladas a ras)."] };
+    }
     return { ranuras: RG, cubo: CB, disco_central: DC,
       almas_nervios: "filetes J14 (almas) y J15 (nervios) a ambos lados SOLO contra la plancha inferior y el cubo/almas (extremos); la plancha superior se une por las ranuras J18 (las celdas quedan cerradas)",
       secuencia: ["1) Plancha inferior planeada sobre la mesa de armado; presentar cubo, almas y nervios con plantilla.", "2) Soldar J17a (PJP + filete, desde arriba), J16 (empalmes de las almas), J14 y J15 (filetes a la plancha inferior y extremos de los nervios contra el cubo y las almas).",

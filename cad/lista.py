@@ -131,7 +131,16 @@ def cut_rows(ctx):
     if not g.mesa_entera:
         add("mesa_plancha_inf", "Disco", f"Ø{f(2 * g.prIn + 5)}×{f(g.tbo + 3)}", "Cara de giro planeada" + (f"; agujero pasante Ø{f(g.Drb)} (rebaje del collar)" if g.rebaje else ""))
     add("mesa_anillo_inf", "4 × segm. de anillo 90°", f"Ø{f(P['D_top'] + 10)}/Ø{f(2 * g.prIn - 10)}×{f(g.tpr + 3)}", f"4 segmentos por anillo, empalmes CJP en la partida; se suelda en {f(g.tpr + 3)} y la cara inferior se planea a {f(g.tpr)} DESPUÉS de soldar (con la plancha inferior)", qty=4)
-    for i, r in enumerate(D["almas"]):
+    import modelo3d_tt300c as M3t
+    TPl = M3t.topo_mesa(g)
+    if TPl:                              # rev. 9i (Rev. J): tramos rectos de A1/A2 (plancha anidada) y A3 de placa cilindrada
+        for i, c in enumerate(TPl["cuerdas"]):
+            add(f"mesa_alma{i}", "Plancha e = %s (anidado GEN-010/013)" % f(P["t_web"]), f"{fm(c['largo'] + 4, 0)}×{f(g.hw + 4)}×{f(P['t_web'])}",
+                f"tramo recto {c['alma']}: terminado {fm(c['largo'], 1)} + 2 × 2; extremos oblicuos {fm(c['angulo_extremo'], 2)}° (paralelos a la cara del nervio); destijeres 15 × 15 arriba", qty=int(c["n"]))
+        CI_ = TPl["cilindro"]
+        add(f"mesa_alma{len(TPl['cuerdas'])}", "Plancha e = %s (cilindrada)" % f(P["t_web"]), f"{fm(CI_['desarrollo'] + 20, 0)}×{f(g.hw)}×{f(P['t_web'])}", f"cilindrada a R{f(CI_['r'])} (ε {fm(CI_['eps_pct'], 2)} %); 1 costura CJP B-U2, UT 100 %")
+    else:
+     for i, r in enumerate(D["almas"]):
         add(f"mesa_alma{i}", "Pletina rolada", f"{f(g.hw)}×{f(P['t_web'])}×{f(2 * math.pi * r + 20)}", f"R{f(r)}; 1 empalme CJP")
     for p in m.parts:
         if p.key.startswith("mesa_nervio"):
@@ -209,4 +218,6 @@ def _dest_txt(g):
     """Destijeres del tramo 1 (TT300-BX rev. 9c: la esquina inferior contra el cubo libra el cordón de J17a)."""
     import modelo3d_tt300c as M3
     d = M3.dest_cubo(g)
+    if M3.topo_mesa(g):                  # rev. 9i: nervio continuo, destijeres solo arriba
+        return f"nervio continuo: destijer {fm(d or 15.0, 0)} × {fm(d or 15.0, 0)} arriba contra el cubo y 15 × 15 arriba contra A3; abajo ninguno"
     return f"destijer {fm(d, 0)} × {fm(d, 0)} (esquina inferior contra el cubo) y 15 × 15 (otras 3)" if d else "destijeres 15 × 15"

@@ -521,9 +521,9 @@ def add_prep(p, name, w, title=None, lv=(1, 1, 1, 1), t1=None, t2=None, both=Tru
         (Wn, Hn), _ = butt_size(t, kind, tT, land)
         tr = (f"transición 1:4 de {fm(t, 0)} a {fm(tT, 0)}; cara a ras del lado del respaldo" if tT else None)
         bk = w.get("backing_txt")
-        des_ = "B-U2a" if kind == "V" else "B-U4a"
+        des_ = w.get("des") or ("B-U2a" if kind == "V" else "B-U4a")      # rev. 9i: J16 = costura del cilindro A3, B-U2 (sin respaldo, resanado)
         return p.vs(name, [], "top", nat=(Wn, Hn), lv=(2, 3, 2, 2), extra=(0, 0, 112, 0), mins=1.0, maxs=5.0, title=title or f"DETALLE {jid}: PREPARACIÓN DE JUNTA ({('V ' + fm(ang, 0) + '°') if kind == 'V' else ('bisel ' + fm(ang, 0) + '°')}, t = {fm(t, 0)}" + (f" / {fm(tT, 0)}" if tT else "") + (f", R = {fm(root, 0)}, f = {fm(face_, 0)}, {des_}" if dt_ else "") + ")",
-                    custom=lambda s, ox, oy, k, pl: prep_butt(s, ox, oy, k, t, jid, pl, kind, ang, root, face_, True, transition=tr, t_thick=tT, land=land, backing_txt=bk, bw=w.get("backing_w"), labels=w.get("prep_labels"), bk_ext=w.get("backing_ext")))
+                    custom=lambda s, ox, oy, k, pl: prep_butt(s, ox, oy, k, t, jid, pl, kind, ang, root, face_, not w.get("sin_respaldo"), transition=tr, t_thick=tT, land=land, backing_txt=bk, bw=w.get("backing_w"), labels=w.get("prep_labels"), bk_ext=w.get("backing_ext")))
     if w["groove"] and w["sym"] == "slot" and (w.get("slot") or {}).get("sin_respaldo"):
         sl_ = w["slot"]                         # rev. 9g (Rev. H): unión en T a través de ranura, sin respaldo, no precalificada
         wd, L, tp_ = float(sl_["w"]), float(sl_["L"]), float(sl_["t"])

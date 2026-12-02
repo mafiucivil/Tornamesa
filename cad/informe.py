@@ -68,6 +68,20 @@ def brechas(ctx, rep):
     for tema, desc, dec in requiere_nucleo(ctx):
         add(tema, desc, dec)
     add("Cilindro comercial", f"Largo ojal–ojal L0 = {fm(P['L0'], 0)} mm y masa {fm(P['m_cyl'], 0)} kg son supuestos del núcleo; el modelo 3D usa la geometría de extremos del núcleo.", "Confirmar con el proveedor del cilindro.")
+    TPb_ = ((((getattr(g, "bx", None) or {}).get("mesa") or {}).get("soldaduras") or {}).get("topologia")) if g.opt == 4 else None
+    if TPb_:                             # TT300-BX rev. 9i (Rev. J, cambio del mandante 01-12-2026): supuestos de la interpretación y conflictos abiertos
+        add("Rev. J: interpretación del cambio del mandante (01-12-2026)", "Textual: «necesito que los rayos rojos (nervios radiales) sea una pieza continua … la placa de 22mm inferior del disco y la placa de 22mm superior del disco se suelde directo a los atiesadores (sin realizarle destajes a la placa superior) "
+            "ya que se soldará por los costados laterales. Y los azules (almas A1 R300 y A2 R590) sean tramos rectos que se suelden por el interior. El anillo más externo (A3 R840), ese será una placa cilindrada.» Interpretado como: " + " ".join(TPb_.get("supuestos") or []),
+            "CONFIRMAR CON EL MANDANTE: (1) plancha superior = base del armado con filetes por ambos costados y sin ranuras; (2) cierre por la inferior con ranuras J18 verticales desde afuera; (3) A3 de 8 mm cilindrada (respuesta del mandante: «8 mm, como hoy»).")
+        add("Rev. J: FEA con almas anulares frente a tramos rectos", f"El FEA de la placa del núcleo apoya la mesa en anillos a R de A1/A2; los tramos rectos quedan a ≤ {fm(max(float(c['flecha']) for c in TPb_['cuerdas']), 1)} mm hacia adentro en el centro del vano.",
+            "PENDIENTE DEL CALCULISTA: aceptar la aproximación (diferencia de radio ≤ flecha) o modelar las cuerdas en el FEA.")
+        import hojas_base as HB_
+        C_ = HB_.conflictos_j18_lamina(ctx)
+        if C_ and (C_["n_tapones"] or C_["n_junta"] or C_["n_costura_int"]):
+            add("Rev. J: ranuras J18 bajo la lámina inoxidable de la interfaz", f"{C_['n_tapones']} tapones Ø{fm(C_['d_tapon'], 0)} solapan ranuras (" + "; ".join(f"{n}: {k}, máx. {fm(v, 1)} mm" for n, k, v in C_["tapones"]) + f"); junta de paneles y = 0 sobre {C_['n_junta']} ranuras; costura interior R{fm(C_['R_costura_int'], 0)} sobre {C_['n_costura_int']} ranuras del cubo.",
+                "PENDIENTE DEL CALCULISTA: aceptar tapones, junta y costura sobre la J18 llena y esmerilada a ras (MT local antes de la lámina) o desplazar los tapones afectados (separación ≥ 4·Ø); la cara de apoyo se planea después (planitud 0,20).")
+        add("Rev. J: ranura J18 sin respaldo en la plancha inferior (WPS por ensayo)", f"Las {int(((g.bx.get('mesa') or {}).get('soldaduras') or {}).get('ranuras', {}).get('n_total', 0))} ranuras de cierre pasan a la cara de apoyo de la interfaz: la calidad de la raíz y el esmerilado a ras condicionan la planitud y el apoyo de la lámina.",
+            "Calificar la WPS por ensayo (AWS D1.1:2020 cl. 6, PQR con macroataque) antes de producción; MT 100 % y planitud 0,20 después del planeado.")
     return G_
 
 
