@@ -150,10 +150,12 @@ def sheet_sup(ctx):
     rs_ = DC["plancha"]["agujero_sup"] / 2 if DC else rh_
     p = Pieza(ctx, ["mesa_plancha_sup"], f"MESA: PLANCHA SUPERIOR ENTERA Ø{f(P['D_top'])} × {f(tt)} CON {g.N_pin} AGUJEROS Ø{f(g.d_pin)} H7", fmt="auto")
     on = ["pse"]
-    RGall_ = (((getattr(g, "bx", None) or {}).get("mesa") or {}).get("soldaduras") or {}).get("ranuras") or {}
-    CONT = RGall_.get("plancha") == "inferior"     # rev. 9i (Rev. J): la superior es la base del armado, unida con filetes; sin ranuras
+    SMs_ = ((getattr(g, "bx", None) or {}).get("mesa") or {}).get("soldaduras") or {}
+    RGall_ = SMs_.get("ranuras") or {}
+    KK = bool((SMs_.get("cierre") or {}).get("sin_ranuras"))     # rev. 9j (Rev. K): sin ranuras; la superior se suelda por dentro desde el perímetro
+    CONT = RGall_.get("plancha") == "inferior" or KK     # rev. 9i (Rev. J): la superior es la base del armado, unida con filetes; sin ranuras
     jj = [] if CONT else jids(ctx, "Cierre de la plancha")
-    jF = ([w_["id"] for w_ in ctx.welds if w_["id"] in ("J14", "J15", "J17a")] if CONT else [])
+    jF = ([w_["id"] for w_ in ctx.welds if w_["id"] in (("J14", "J15s") if KK else ("J14", "J15", "J17a"))] if CONT else [])
     jP = ctx.weld_find("Pasadores de empuje")
     jD = jids(ctx, "Disco central torneado") if DC else []
 
@@ -210,7 +212,14 @@ def sheet_sup(ctx):
     cmes_ = lambda k_: _cc(ctx, k_) if ctx.m.get(k_) else k_
     nota_cont_ = (f"Rev. J (TT300-BX rev. 9i, cambio del mandante 01-12-2026): esta plancha es la BASE DEL ARMADO (boca abajo, cara superior sobre la mesa de armado) y queda unida a los atiesadores SOLO con filetes por AMBOS costados, "
                   f"soldados por dentro con la mesa abierta: {', '.join(jF) or 'J14/J15/J17a'} (nervios continuos {cmes_('mesa_nervio0')}, tramos rectos {cmes_('mesa_alma0')}/{cmes_('mesa_alma1')}, cilindro {cmes_('mesa_alma2')} y canto exterior del cubo {cmes_('mesa_cubo')}). "
-                  f"SIN RANURAS NI DESTAJES en esta plancha: el cierre de la mesa es por la plancha inferior {_cc(ctx, 'mesa_plancha_inf')} con las ranuras J18 desde afuera (tabla en esa lámina).") if CONT else None
+                  f"SIN RANURAS NI DESTAJES en esta plancha: el cierre de la mesa es por la plancha inferior {_cc(ctx, 'mesa_plancha_inf')} con las ranuras J18 desde afuera (tabla en esa lámina).") if (CONT and not KK) else None
+    if KK:
+        CRs_ = SMs_.get("cierre") or {}
+        NSs_ = CRs_.get("nervio_superior") or {}
+        nota_cont_ = (f"Rev. K (TT300-BX rev. 9j, decisión del mandante 02-12-2026): SIN RANURAS NI DESTAJES en esta plancha. Se monta sobre los nervios continuos {cmes_('mesa_nervio0')} y el cubo ya soldados a la plancha inferior "
+                      f"{_cc(ctx, 'mesa_plancha_inf')} (base del armado), apretada contra los cantos (≤ 1 mm), y se suelda a los nervios POR DENTRO, con filetes por AMBOS costados ({', '.join(x_ for x_ in jF if x_ != 'J14') or 'J15s'}), "
+                      f"con el brazo del soldador por el perímetro, desde R{fm(float(NSs_.get('r0', 300)), 0)} (A1) hasta el extremo del nervio; en la zona del cubo (R{fm(P['D_hub'] / 2, 0)}–R{fm(float(NSs_.get('r0', 300)), 0)}) el nervio solo apoya. "
+                      f"Después se montan desde el exterior los tramos rectos {cmes_('mesa_alma0')}/{cmes_('mesa_alma1')} y el cilindro {cmes_('mesa_alma2')}, con filete por un lado (J14). Unión con el cubo: disco central y J19/J17b.")
     p.notes(([nota_cont_] if nota_cont_ else []) + [f"Plancha ENTERA de una pieza Ø{f(2 * g.Rt)} × {f(tt)} (TT300-BX rev. 7c, decisión del mandante 19-11-2026): sin anillo de pasadores, sin empalmes CJP de segmentos y sin unión soldada plancha–anillo. "
              f"Compra: plancha de {f(tt)} mm de AL MENOS {f(2 * g.Rt)} × {f(2 * g.Rt)} (ASTM A572 Gr. 50, Z35, UT ASTM A578 nivel B).",
              (f"Contorno Ø{f(2 * g.Rt)} ±1,5 por plasma/oxicorte (ISO 9013 clase 3). Agujero central con BISEL {fm(DC['junta']['alfa'], 0)}° +10°/−0° de corte térmico (plasma u oxicorte con cabezal de bisel; rev. 9f, pedido del mandante 23-11-2026): "
@@ -229,11 +238,12 @@ def sheet_sup(ctx):
               f"Largo L de cada elemento = el mínimo con FU ≤ 1 para su corte horizontal (rev. 9h, decisión del mandante 25-11-2026; L ≥ 2·ancho = {fm(RG_.get('L_min', 30), 0)}); la carga vertical pasa por CONTACTO directo de la plancha sobre los cantos. "
               f"Soldadas en taller desde arriba (plana) con la plancha apretada contra los cantos (≤ 1 mm, OBLIGATORIO en todo el canto): relleno completo fundido al canto y a las dos paredes, esmerilado a ras; VT 100 % y MT 100 % (UT no practicable), ISO 5817-C. "
               f"Ranuras dibujadas en la planta (posiciones en la tabla «RANURAS DE CIERRE»); no modeladas en 3D."
-              if RG_ else ("Sin ranuras de cierre en esta plancha (Rev. J; ver nota 1): unión a los atiesadores y al cubo solo por filetes, tamaños en la tabla de soldaduras." if CONT else
+              if RG_ else ((f"Sin ranuras de cierre en esta plancha ({'Rev. K' if KK else 'Rev. J'}; ver nota 1): unión a los atiesadores solo por filetes" + (" y al cubo por el disco central (J19, J17b)" if KK else " y al cubo") + "; tamaños en la tabla de soldaduras.") if CONT else
                            f"Soldadura de cierre sobre almas y nervios por ranuras ({jj[0] if jj else 'J18'}): 22 × 80 a paso 250, posiciones en la tabla «RANURAS DE CIERRE» (PROPUESTA, confirmar); no modeladas en 3D.")),
              *([f"{jj[0] if jj else 'J18'}: {RG_['calificacion']}. La calificación precede a la producción."] if RG_ else []),
              "UT de recepción de la plancha ASTM A578 nivel B y Z35 (EN 10164) por el esfuerzo en espesor de los pasadores (antes: solo en el anillo).",
-             ("Distorsión: la plancha superior es la base del armado; soldar los filetes por dentro en secuencia simétrica (cubo hacia afuera, nervios opuestos), con la plancha embridada a la mesa de armado; verificar planitud 0,5 después de cerrar y aliviar. Paralelismo entre caras de la mesa: CON-009."
+             ("Distorsión: soldar los filetes interiores de los nervios en secuencia simétrica (nervios opuestos, del centro hacia afuera), con la mesa apoyada plana sobre la plancha inferior; verificar planitud 0,5 después de soldar y aliviar. Paralelismo entre caras de la mesa: CON-009."
+              if KK else "Distorsión: la plancha superior es la base del armado; soldar los filetes por dentro en secuencia simétrica (cubo hacia afuera, nervios opuestos), con la plancha embridada a la mesa de armado; verificar planitud 0,5 después de cerrar y aliviar. Paralelismo entre caras de la mesa: CON-009."
               if CONT else "Distorsión: soldar la plancha superior en último lugar, con la mesa apoyada plana; verificar planitud 0,5. Paralelismo entre caras de la mesa: CON-009.")
              + (f" Planitud 0,5 en toda la cara superior con el disco {_cc(ctx, 'mesa_disco')} soldado y J19 esmerilada a ras." if DC else "")],
             gd=[("pos", "Ø0,3", "A", "Agujeros de los pasadores: posición respecto del eje del agujero central (A)" + (f"; con la mesa armada, A = eje del agujero Ø{f(g.hole_top)} H12 del disco {_cc(ctx, 'mesa_disco')}, centrado en el cubo" if DC else "") + "; PCD y ángulos: cotas teóricamente exactas (en recuadro)"),
@@ -258,8 +268,9 @@ def sheet_inf(ctx):
         RGi_ = {}
     j18 = jids(ctx, "Cierre de la plancha") if RGi_ else []
     dr_sl = _ranuras_planta(ctx, RGi_, z0, a0, on, j18[0] if j18 else "J18") if RGi_ else None
-    p.vs("planta", on, "bottom", lv=(1, 2, 1, 1), extra=(25, 0, 45, 10), draw=_planta(ctx, p, z0, on, a0, pitch, -1, dr_sl),
-         title="VISTA INFERIOR (cara de apoyo; girada: 1.er agujero sobre la horizontal" + (f"; {int(RGi_['n_total'])} ranuras {j18[0] if j18 else 'J18'} dibujadas)" if RGi_ else ")"), hatch=False, w=4.0, mins=0.1,
+    KK0_ = bool(((((getattr(g, "bx", None) or {}).get("mesa") or {}).get("soldaduras") or {}).get("cierre") or {}).get("sin_ranuras"))
+    p.vs("planta", on, "bottom", lv=(1, 2, 1, 1), extra=(25, 0, 45, 10), draw=_planta(ctx, p, z0, on, a0, pitch, -1, dr_sl), **({"maxs": 0.05} if KK0_ else {}),
+         title="VISTA INFERIOR (cara de apoyo; girada: 1.er agujero sobre la horizontal" + (f"; {int(RGi_['n_total'])} ranuras {j18[0] if j18 else 'J18'} dibujadas)" if RGi_ else ")"), hatch=False, w=4.0, mins=(0.05 if KK0_ else 0.1),
          auto=dict(hole_rmin=g.d_pin / 2 + 1, hole_pos=False, verts=False, only_extents=True, text={round(2 * g.Rt, 1): f"Ø{f(2 * g.Rt)} ±1,5"}))
     am_ = [pitch * (k_ + 0.5) for k_ in (20, 21, 19, 22, 18)]
     if RGi_:                             # rev. 9i: las ranuras del cubo ocupan el borde del agujero en la planta; el datum A va en el detalle B (cara del agujero)
@@ -281,6 +292,15 @@ def sheet_inf(ctx):
     p.detail("det_c", "corte", (ri + 6, 0, z0 + tbo / 2), 30, "B", lv=(1, 2, 1, 1), title="DETALLE B: BORDE DEL AGUJERO CENTRAL (REBAJE DEL COLLAR)", maxs=5.0)
     _tabla_agujeros(ctx, p, "posiciones en el sistema de la mesa; la vista inferior las muestra en espejo")
     nsl_ = []
+    SMi_ = (((getattr(g, "bx", None) or {}).get("mesa") or {}).get("soldaduras") or {})
+    KKi = bool((SMi_.get("cierre") or {}).get("sin_ranuras"))
+    jK = [w_["id"] for w_ in ctx.welds if w_["id"] in ("J14", "J15", "J17a")] if KKi else []
+    if KKi:                              # rev. 9j (Rev. K): base del armado, sin ranuras
+        cm_ = lambda k_: _cc(ctx, k_) if ctx.m.get(k_) else k_
+        nsl_ = [f"Rev. K (TT300-BX rev. 9j, decisión del mandante 02-12-2026): esta plancha es la BASE DEL ARMADO (cara interior arriba, sobre la mesa de armado) y NO lleva ranuras. "
+                f"Se le sueldan por dentro, con la mesa abierta, los nervios continuos {cm_('mesa_nervio0')} con filetes por AMBOS costados y el canto exterior del cubo {cm_('mesa_cubo')} ({', '.join(x_ for x_ in jK if x_ != 'J14') or 'J15, J17a'}); "
+                f"los tramos rectos {cm_('mesa_alma0')}/{cm_('mesa_alma1')} y el cilindro {cm_('mesa_alma2')} se montan al final desde el exterior con filete por un lado (J14). "
+                f"Cara inferior planeada DESPUÉS de soldar y aliviar (planitud 0,20); sin ranuras bajo la lámina inoxidable."]
     if RGi_:                             # rev. 9i (Rev. J): la plancha inferior cierra la mesa con las ranuras J18 desde afuera
         rc_ = ranuras_cierre(ctx)
         if j18:
@@ -295,7 +315,7 @@ def sheet_inf(ctx):
                 f"Unión en T a través de ranura SIN respaldo, NO precalificada (ancho < t + 8, AISC 360-22 §J2.3b): WPS calificada por ensayo (GEN-012). Corte a plasma antes de montar (ISO 9013 clase 3), eje ±1. "
                 f"L = mínimo con FU ≤ 1 (L ≥ {fm(RGi_.get('L_min', 30), 0)}); carga vertical por CONTACTO: plancha apretada contra los cantos (≤ 1 mm). Mesa volteada, posición plana; relleno completo, esmerilado a ras; VT + MT 100 %, ISO 5817-C.",
                 texto_conflictos_j18(ctx)]
-    p.tables(j18 + jj + ([jP["id"]] if jP else []))
+    p.tables(j18 + jK + jj + ([jP["id"]] if jP else []))
     U_ = (D.get("pasadores_empuje") or {}).get("union")
     p.notes(nsl_ + [f"Plancha ENTERA de una pieza Ø{f(2 * g.Rt)} × {f(tbo)} (TT300-BX rev. 7c, decisión del mandante 19-11-2026): sin anillo de pasadores, sin empalmes CJP de segmentos y sin unión soldada plancha–anillo. "
              f"Compra: plancha de {f(tbo)} mm de AL MENOS {f(2 * g.Rt)} × {f(2 * g.Rt)} con tolerancia de espesor solo positiva (ASTM A6/A6M), ASTM A572 Gr. 50, Z35, UT ASTM A578 nivel B.",
@@ -339,7 +359,7 @@ def sheet_disco(ctx):
         V.note_hole(hx, g.insp_drill / 2, -40, "6 × M8-6H", ext=(Rb - g.insp_pcd / 2) * V.scale + 10, on=on,
                     lines=[f"6 × M{fm(g.insp_d, 0)}-6H pasante (taladro Ø{fm(g.insp_drill, 1)}) en el fondo del rebaje", f"PCD Ø{fm(g.insp_pcd, 0)}, 30° + 60°·k; AL FINAL (mesa soldada y aliviada)"])
         p.cut_mark("planta", "A", (-Rb - 16, 0, zt), (Rb + 16, 0, zt), 90)
-    p.vs("planta", on, "top", lv=(1, 1, 1, 1), extra=(50, 20, 60, 20), draw=planta, title="PLANTA (cara superior; sin ranuras J18 en el disco)", hatch=False, w=4.0, auto=False, mins=0.1)
+    p.vs("planta", on, "top", lv=(1, 1, 1, 1), extra=(50, 20, 60, 20), draw=planta, title="PLANTA (cara superior; sin ranuras J18 en el disco)", hatch=False, w=4.0, auto=False, mins=0.1, maxs=0.2)
 
     def corte(V, p):
         V.dimh((0, 0, zt - t), (Rb, 0, zt - t), "bottom", 0, on=on, text=f"Ø{fm(2 * Rb, 0)} ±{fm(DC['tol_D'], 1)}", virt_a=rH)
@@ -350,7 +370,7 @@ def sheet_disco(ctx):
         s.line(V.P(0, 0, zt - t - 6), V.P(0, 0, zt + 6), "EJE")
     p.ra_in("corte", "Ra 3,2", [(rC + 6, 0, zt), (Rb - 6, 0, zt), (rC + 12, 0, zt)], (0, 0, 1))
     p.vs("corte", on, "front", cut=CUT_Y, win=(-8, zt - t - 6, Rb + 12, zt + 8), center=(0, 0, 0), lv=(2, 2, 2, 2), extra=(0, 0, 40, 0), draw=corte,
-         title="CORTE A-A (semicorte radial)", hs=0.5, w=1.4, mins=0.2, auto=False)
+         title="CORTE A-A (semicorte radial)", hs=0.5, w=1.4, mins=0.2, maxs=1.0, auto=False)
 
     def detB(V, p):
         pass
@@ -377,7 +397,8 @@ def sheet_disco(ctx):
              f"{j19[0] if j19 else 'J19'}: {J['tipo']}; bisel en la plancha {cS} ({DC['plancha']['corte']}); disco a escuadra; R = {fm(J['R'], 0)}, f = {fm(J['f'], 0)}; {J['tolerancias']}; {J['terminacion']}; END {J['END']}; nivel {J['nivel']}; "
              f"{int(J['sectores'])} sectores opuestos. Precalentamiento por la parte más gruesa (pared del cubo {fm(J['precalentamiento_t'], 0)} mm, fundida por la raíz; AWS D1.1:2020 Tabla 5.8): ver la tabla de soldaduras.",
              (f"Ranuras J18: ninguna en el disco; {DC['ranura_tramo1']['nota']}." if DC.get("ranura_tramo1") else
-              "Ranuras J18: ninguna en el disco ni en la plancha superior (Rev. J: el cierre de la mesa es por la plancha inferior, desde afuera).")],
+              ("Sin ranuras en el disco ni en las planchas (Rev. K: la superior se suelda por dentro desde el perímetro; el cubo, por J19/J17b)." if M3.mesa_k(g) else
+               "Ranuras J18: ninguna en el disco ni en la plancha superior (Rev. J: el cierre de la mesa es por la plancha inferior, desde afuera)."))],
             gd=[("flat", f"{fm(DC['planitud'], 1)}", None, "Planitud de la cara superior del disco (A) después de tornear"),
                 ("par", "0,1", "A", "Fondo del rebaje de la tapa de inspección paralelo a la cara superior (A), al terminarlo en sitio")])
     p.build()

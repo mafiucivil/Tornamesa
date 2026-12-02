@@ -111,10 +111,20 @@ def topo_mesa(g):
     return ((((getattr(g, "bx", None) or {}).get("mesa") or {}).get("soldaduras") or {}).get("topologia")) or None
 
 
-def _corte_nervio(R, w, D, zb, zt):
+def mesa_k(g):
+    """TT300-BX rev. 9j (Rev. K, decisión del mandante 02-12-2026): mesa SIN RANURAS (base = plancha inferior; superior por dentro desde el perímetro;
+    tramos rectos y cilindro por un lado desde el exterior). True si el núcleo BX lo indica (bx.mesa.soldaduras.cierre.sin_ranuras)."""
+    if getattr(g, "opt", 0) != 4:
+        return False
+    return bool(((((getattr(g, "bx", None) or {}).get("mesa") or {}).get("soldaduras") or {}).get("cierre") or {}).get("sin_ranuras"))
+
+
+def _corte_nervio(R, w, D, zb, zt, bot=False):
     """Prisma de corte a lo largo de un nervio (eje x, plano y = 0) de semiancho w (media pletina + holgura) con el destijer superior D × D a 45° a cada
     lado: recorta los extremos oblicuos de los tramos rectos contra la cara del nervio y les deja el paso del filete J15 contra la plancha superior."""
     pts = [(-w - D, zt + 1), (w + D, zt + 1), (w + D, zt), (w, zt - D), (w, zb - 1), (-w, zb - 1), (-w, zt - D), (-w - D, zt)]
+    if bot:                             # rev. 9j: también el destijer inferior (paso del filete J15 contra la plancha inferior, base del armado)
+        pts = [(-w - D, zt + 1), (w + D, zt + 1), (w + D, zt), (w, zt - D), (w, zb + D), (w + D, zb), (w + D, zb - 1), (-w - D, zb - 1), (-w - D, zb), (-w, zb + D), (-w, zt - D), (-w - D, zt)]
     return cq.Workplane("YZ").polyline(pts).close().extrude(R)
 
 
@@ -832,7 +842,7 @@ def build(D, verbose=True):
             b0 = box(xm - tw / 2, xm + tw / 2, -ys - 2 * tw, ys + 2 * tw, zb_, zt_)
             cut_ = None
             for sg in (1, -1):
-                c_ = _corte_nervio(r + 50, trb / 2 + GAP_NERVIO, DEST, zb_, zt_).rotate((0, 0, 0), (0, 0, 1), sg * math.degrees(th))
+                c_ = _corte_nervio(r + 50, trb / 2 + GAP_NERVIO, DEST, zb_, zt_, bot=mesa_k(g)).rotate((0, 0, 0), (0, 0, 1), sg * math.degrees(th))
                 cut_ = c_ if cut_ is None else cut_.union(c_)
             b0 = b0.cut(cut_)
             # quedan el tramo central y dos astillas fuera de los nervios: se conserva solo el sólido que contiene el centro (x = xm, y = 0)
@@ -841,20 +851,24 @@ def build(D, verbose=True):
             for a in mids:
                 c1 = b0.rotate((0, 0, 0), (0, 0, 1), a)
                 rb = c1 if rb is None else rb.union(c1)
-            m.add(Part(f"mesa_alma{k}", "MES", f"Alma {cu['alma']} R{f(r)}: tramo recto", f"Pletina e={f(tw)}, h={f(hw)}, tramo recto (cuerda) entre caras de nervios, largo terminado L={f(cu['largo'], 1)} en el eje, extremos oblicuos {fm(cu['angulo_extremo'], 1)}° fuera de escuadra contra el costado del nervio, destijeres arriba {fm(DEST, 0)}×{fm(DEST, 0)} en ambos extremos (paso de J15), canto inferior entero (ranuras J18)",
+            m.add(Part(f"mesa_alma{k}", "MES", f"Alma {cu['alma']} R{f(r)}: tramo recto", f"Pletina e={f(tw)}, h={f(hw)}, tramo recto (cuerda) entre caras de nervios, largo terminado L={f(cu['largo'], 1)} en el eje, extremos oblicuos {fm(cu['angulo_extremo'], 1)}° fuera de escuadra contra el costado del nervio, destijeres arriba {fm(DEST, 0)}×{fm(DEST, 0)} en ambos extremos (paso de J15)" + (f" y abajo {fm(DEST, 0)}×{fm(DEST, 0)} (paso de J15 contra la plancha inferior)" if mesa_k(g) else ", canto inferior entero (ranuras J18)"),
                        rb, n_, A572, "Plasma (anidado en plancha) con los extremos oblicuos; sin rolado", core="webs", color=(0.3, 0.45, 0.7),
-                       obs=f"Rev. J (9i, cambio del mandante 01-12-2026): reemplaza al alma anular rolada; cuerda entre ejes {fm(cu['cuerda_ejes'], 1)}, flecha {fm(cu['flecha'], 1)} respecto del anillo R{f(r)}; soldada por dentro a los costados de los nervios (J14c) y a la plancha superior (J14)"))
+                       obs=f"Rev. J (9i, cambio del mandante 01-12-2026): reemplaza al alma anular rolada; cuerda entre ejes {fm(cu['cuerda_ejes'], 1)}, flecha {fm(cu['flecha'], 1)} respecto del anillo R{f(r)}; """ + ("""montado al final desde el perímetro y soldado desde el exterior con filete por un lado a las dos planchas (J14) y a los costados de los nervios (J14c) (Rev. K)""" if mesa_k(g) else """soldada por dentro a los costados de los nervios (J14c) y a la plancha superior (J14)""")))
         CI = TOPO["cilindro"]
         r = float(CI["r"])
         w = ring(r - tw / 2, r + tw / 2, hw, zb_)
         m.add(Part(f"mesa_alma{len(TOPO['cuerdas'])}", "MES", f"Alma {CI['alma']} R{f(r)}: placa cilindrada", f"Placa e={f(tw)}, h={f(hw)}, cilindrada a R{f(r)} (Ø ext. {f(CI['D_ext'])}), desarrollo ≈ {f(CI['desarrollo'])} mm, {CI['costuras']} costura vertical CJP B-U2 (VT + UT 100 %)",
                    w, 1, A572, CI.get("proceso") or "Corte a plasma de la placa desarrollada; cilindrado en frío en cilindradora de 3 o 4 rodillos (ε = 0,48 %); costura CJP con UT 100 %", core="webs", color=(0.3, 0.45, 0.7),
-                   obs=f"Rev. J (9i): placa cilindrada (antes pletina rolada); ε = 50·t/R = {fm(CI['eps_pct'], 2)} % ≤ {fm(CI['eps_lim'], 0)} % (ASME VIII UCS-79), sin tratamiento por conformado; ranuras J18 de la plancha inferior en su canto inferior"))
+                   obs=f"Rev. J (9i): placa cilindrada (antes pletina rolada); ε = 50·t/R = {fm(CI['eps_pct'], 2)} % ≤ {fm(CI['eps_lim'], 0)} % (ASME VIII UCS-79), sin tratamiento por conformado; " + ("montado al final y soldado desde el exterior con filete por un lado a las dos planchas (Rev. K); los extremos de los nervios solo apoyan en su cara interior" if mesa_k(g) else "ranuras J18 de la plancha inferior en su canto inferior")))
         NV = TOPO["nervio"]
         a0, a1 = float(NV["r0"]), float(NV["r1"])
         dc_ = dest_cubo(g) or DEST
         dest = []
-        for (xq_, sx, D_) in ((a0, 1, dc_), (a1, -1, DEST)):
+        if mesa_k(g):                 # rev. 9j: J17a contra la plancha INFERIOR: destijer abajo contra el cubo; sin destijeres contra A3 (filete del cilindro por fuera)
+            pts_ = [(a0 - 1.0, zb_ - 1.0), (a0 + dc_, zb_ - 1.0), (a0 + dc_, zb_), (a0, zb_ + dc_), (a0 - 1.0, zb_ + dc_)]
+            dest.append(cq.Workplane("XZ").polyline(pts_).close().extrude(trb, both=True))
+        else:
+          for (xq_, sx, D_) in ((a0, 1, dc_), (a1, -1, DEST)):
             pts_ = [(xq_ - sx * 1.0, zt_ + 1.0), (xq_ + sx * D_, zt_ + 1.0), (xq_ + sx * D_, zt_), (xq_, zt_ - D_), (xq_ - sx * 1.0, zt_ - D_)]
             dest.append(cq.Workplane("XZ").polyline(pts_).close().extrude(trb, both=True))
         rb = None
@@ -865,7 +879,7 @@ def build(D, verbose=True):
             b_ = b_.rotate((0, 0, 0), (0, 0, 1), a)
             rb = b_ if rb is None else rb.union(b_)
         m.info["nervio_holgura"] = [2 * GAP_NERVIO]
-        m.add(Part("mesa_nervio0", "MES", "Nervio radial continuo", f"Pletina e={f(trb)}, h={f(hw)}, UNA pieza del cubo al cilindro A3: largo terminado L={f(a1 - a0, 1)} (R{f(a0, 1)}–R{f(a1, 1)}), destijeres arriba {fm(dc_, 0)}×{fm(dc_, 0)} contra el cubo (J17a) y {fm(DEST, 0)}×{fm(DEST, 0)} contra el cilindro A3; canto inferior entero (ranuras J18)",
+        m.add(Part("mesa_nervio0", "MES", "Nervio radial continuo", f"Pletina e={f(trb)}, h={f(hw)}, UNA pieza del cubo al cilindro A3: largo terminado L={f(a1 - a0, 1)} (R{f(a0, 1)}–R{f(a1, 1)}), " + (f"destijer abajo {fm(dc_, 0)}×{fm(dc_, 0)} contra el cubo (J17a); sin destijeres contra el cilindro A3; filetes a ambos costados contra las dos planchas (la superior desde A1)" if mesa_k(g) else f"destijeres arriba {fm(dc_, 0)}×{fm(dc_, 0)} contra el cubo (J17a) y {fm(DEST, 0)}×{fm(DEST, 0)} contra el cilindro A3; canto inferior entero (ranuras J18)"),
                    rb, int(P["N_rib"]), A572, "Plasma (anidado en plancha); pieza continua sin cortes en los cruces con A1 y A2", core="ribs", color=(0.3, 0.45, 0.7),
                    obs="Rev. J (9i, cambio del mandante 01-12-2026): reemplaza a los 3 tramos entre almas (los ítems de los tramos 2 y 3 quedan anulados; sus códigos no se reutilizan)"))
         m.sub_count["MES"] += 2                       # tramos 2 y 3 de la rev. 9h anulados: sus números no se reutilizan

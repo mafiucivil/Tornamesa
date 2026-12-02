@@ -388,6 +388,7 @@ def _sheet_almas_cont(ctx):
     ids14 = [w_["id"] for w_ in ctx.welds if w_["id"] in ("J14", "J14c")]
     ids16 = [w_["id"] for w_ in ctx.welds if w_["id"] == "J16"]
     r3 = float(CI["r"])
+    KK = M3_.mesa_k(g)
 
     def planta(V, p):
         V.dim_rad((0, 0, z0 + g.hw), r3 + P["t_web"] / 2, -40, on=[kc], text=f"R{fm(r3 + P['t_web'] / 2, 0)} (A3, cara ext.)", ext=14)
@@ -400,7 +401,8 @@ def _sheet_almas_cont(ctx):
         bb = ctx.shapes[kl].BoundingBox()
 
         def d_(V, p, bb=bb, kl=kl, i=i):
-            V.note_pt((bb.xmax - 40.0, (bb.ymin + bb.ymax) / 2, z0 + g.hw), (8, 22), "destijer 15 × 15 arriba", on=[kl], dot=True, lines=["destijeres 15 × 15 arriba (J15)", "abajo: ninguno (J18)"])
+            V.note_pt((bb.xmax - 40.0, (bb.ymin + bb.ymax) / 2, z0 + g.hw), (8, 22), "destijer 15 × 15 arriba", on=[kl], dot=True,
+                      lines=(["destijeres 15 × 15 arriba y abajo", "(paso de J15s y J15)"] if KK else ["destijeres 15 × 15 arriba (J15)", "abajo: ninguno (J18)"]))
             if ids14 and i == len(loc) - 1:
                 w_out(p, ids14[-1], V, (bb.xmax, bb.ymin, z0 + g.hw / 2), "right", dy=12)
         p.vs(f"c{i}", [kl], "front", lv=(1, 2, 2, 2), extra=(0, 0, 90 if i == len(loc) - 1 else 0, 0), draw=d_, hatch=False, w=1.2,
@@ -416,17 +418,22 @@ def _sheet_almas_cont(ctx):
     if ids16:
         add_prep(p, "det_e", wd(ctx, ids16[0]), t1=P["t_web"])
     if ids14:
-        add_prep(p, "det_f", wd(ctx, ids14[0]), t1=P["t_web"], t2=g.tt)
+        add_prep(p, "det_f", wd(ctx, ids14[0]), t1=P["t_web"], t2=g.tt, both=not KK,
+                 title=(f"DETALLE {ids14[0]}: FILETE EN T z{fm(P['w_web'], 0)} POR UN LADO (cara exterior, desde el exterior)" if KK else None))
     p.tables(ids14 + ids16)
     jT = ", ".join(jids(ctx, "Cierre de la plancha")) or "J18"
     p.notes([f"Rev. J (TT300-BX rev. 9i, cambio del mandante 01-12-2026): las almas A1 (R{f(cu[0]['r'])}) y A2 (R{f(cu[1]['r'])}) dejan de ser anillos rolados: son {int(cu[0]['n'])} + {int(cu[1]['n'])} tramos RECTOS de pletina {fm(P['t_web'], 0)} × {f(g.hw)} "
              f"entre los costados de los nervios continuos (intercostales), con vértices sobre R del alma en el eje de cada nervio (flecha {fm(cu[0]['flecha'], 1)} / {fm(cu[1]['flecha'], 1)} mm respecto del anillo). "
              f"El FEA de la placa del núcleo las modela como anillos (apoyo lineal a R): diferencia de radio ≤ flecha, se acepta (GEN-009).",
+             (f"Extremos de cada tramo cortados a plasma PARALELOS a la cara del nervio ({fm(cu[0]['angulo_extremo'], 2)}° fuera de escuadra en planta); destijer 15 × 15 a 45° en las CUATRO esquinas (paso de los filetes J15 y J15s de los nervios contra las dos planchas)." if KK else "") or
              f"Extremos de cada tramo cortados a plasma PARALELOS a la cara del nervio ({fm(cu[0]['angulo_extremo'], 2)}° fuera de escuadra en planta); destijer 15 × 15 a 45° en las dos esquinas SUPERIORES (paso del filete {', '.join(i_ for i_ in ids14 if i_ != 'J14c') or 'J15'} del nervio a la plancha superior); canto inferior entero (ranuras {jT} de la plancha inferior).",
              f"Alma A3: placa de {fm(P['t_web'], 0)} cilindrada a R{f(r3)} (eje). {CI['proceso']}. {CI['costura']}.",
              f"Altura h = {f(g.hd)} − {f(g.tt)} − {f(g.tbo)} = {f(g.hw)} ±0,5; cantos superior e inferior paralelos (la carga vertical pasa por contacto con las planchas).",
-             f"Soldadura (armado sobre la plancha SUPERIOR boca abajo, por dentro): filetes z{fm(P['w_web'], 0)} a ambos costados contra la plancha superior (J14) y en cada extremo contra el costado del nervio (J14c); el cilindro A3 recibe los extremos de los nervios (J15c). "
-             f"La plancha inferior se une desde afuera por las ranuras {jT} (tabla en {_cmes(ctx, 'mesa_plancha_inf')})."],
+             (f"Rev. K (decisión del mandante 02-12-2026): se montan AL FINAL, con la mesa ya cerrada, desde el perímetro (primero los tramos de A1, luego los de A2 —que tapan el acceso a A1— y al final el cilindro A3) "
+              f"y se sueldan desde el EXTERIOR con filete z{fm(P['w_web'], 0)} POR UN LADO (cara exterior) a las dos planchas (J14) y en cada extremo contra el costado del nervio (J14c). La carga vertical pasa por contacto de los cantos "
+              f"(separación ≤ 1 mm). Los extremos de los nervios solo apoyan en la cara interior del cilindro (no accesible). Sin ranuras." if KK else
+              f"Soldadura (armado sobre la plancha SUPERIOR boca abajo, por dentro): filetes z{fm(P['w_web'], 0)} a ambos costados contra la plancha superior (J14) y en cada extremo contra el costado del nervio (J14c); el cilindro A3 recibe los extremos de los nervios (J15c). "
+              f"La plancha inferior se une desde afuera por las ranuras {jT} (tabla en {_cmes(ctx, 'mesa_plancha_inf')}).")],
             gd=[("circ", "2,0", None, "Redondez del cilindro A3 (desviación radial máx.)")])
     p.build()
     return p.h
@@ -445,12 +452,20 @@ def _sheet_nervio_cont(ctx):
     bb = ctx.shapes[kl].BoundingBox()
     L = bb.xlen
     dc_ = M3_.dest_cubo(g) or 15.0
-    jn = [w_["id"] for w_ in ctx.welds if w_["id"] in ("J15", "J15b", "J15c")]
+    jn = [w_["id"] for w_ in ctx.welds if w_["id"] in ("J15", "J15s", "J15b", "J15c")]
+    KK = M3_.mesa_k(g)
 
     def d_(V, p):
-        V.note_pt((bb.xmin + dc_ / 2, 0.0, z0 + g.hw - dc_ / 2), (12, 20), f"destijer {fm(dc_, 0)} × {fm(dc_, 0)} arriba contra el cubo (J17a)", on=[kl], dot=True)
-        V.note_pt((bb.xmax - 7.5, 0.0, z0 + g.hw - 7.5), (-10, 24), "destijer 15 × 15 arriba contra A3", on=[kl], dot=True)
-        if jn:
+        if KK:
+            V.note_pt((bb.xmin + dc_ / 2, 0.0, z0 + dc_ / 2), (12, -20), f"destijer {fm(dc_, 0)} × {fm(dc_, 0)} abajo contra el cubo (J17a)", on=[kl], dot=True)
+        else:
+            V.note_pt((bb.xmin + dc_ / 2, 0.0, z0 + g.hw - dc_ / 2), (12, 20), f"destijer {fm(dc_, 0)} × {fm(dc_, 0)} arriba contra el cubo (J17a)", on=[kl], dot=True)
+            V.note_pt((bb.xmax - 7.5, 0.0, z0 + g.hw - 7.5), (-10, 24), "destijer 15 × 15 arriba contra A3", on=[kl], dot=True)
+        if KK and "J15s" in jn:          # rev. 9j: J15 contra la inferior (abajo), J15s contra la superior (arriba)
+            w_out(p, "J15s", V, (bb.xmax - 60, bb.ymin, z0 + g.hw), "top", dy=10)
+            if "J15" in jn:
+                w_out(p, "J15", V, (bb.xmax - 120, bb.ymin, z0), "bottom", dy=-10)
+        elif jn:
             w_out(p, jn[0], V, (bb.xmax - 60, bb.ymin, z0 + g.hw), "top", dy=10)
         for j_, x_, sd_ in (("J15b", bb.xmin, "left"), ("J15c", bb.xmax, "right")):
             if j_ in jn:
@@ -471,6 +486,17 @@ def _sheet_nervio_cont(ctx):
         add_prep(p, "det_j", wd(ctx, jn[0]), t1=P["t_rib"], t2=g.tt)
     p.tables(jn)
     jT = ", ".join(jids(ctx, "Cierre de la plancha")) or "J18"
+    NSk_ = (((((g.bx or {}).get("mesa") or {}).get("soldaduras") or {}).get("cierre") or {}).get("nervio_superior") or {})
+    if KK:
+        p.notes([f"Rev. K (TT300-BX rev. 9j, decisión del mandante 02-12-2026): nervio de UNA pieza del cubo al cilindro A3 (los ítems de los tramos 2 y 3 de las Rev. A a I quedan anulados). Pletina {fm(P['t_rib'], 0)} × {f(g.hw)}, {int(P['N_rib'])} unidades; sin cortes ni destajes en los cruces con A1/A2.",
+                 f"Corte por plasma anidado en plancha (GEN-010/013) con el largo de corte de la tabla; recortar al largo terminado (1 mm de holgura contra la cara del cubo y contra la cara interior de A3). "
+                 f"Destijer a 45° {fm(dc_, 0)} × {fm(dc_, 0)} SOLO en la esquina inferior contra el cubo (paso del filete J17a contra la plancha inferior, AISC 360-22 §J1.6); cantos superior e inferior enteros.",
+                 f"Soldadura: (1) con la mesa abierta, filete z{fm(P['w_web'], 0)} a ambos costados contra la plancha INFERIOR (J15, base del armado) y extremo contra el cubo (J15b); "
+                 f"(2) montada la plancha superior, filete z{fm(P['w_web'], 0)} a ambos costados contra ella (J15s) por dentro, con el brazo del soldador por el perímetro, desde R{fm(float(NSk_.get('r0', 300)), 0)} (A1) hasta el extremo; "
+                 f"entre el cubo y A1 el canto superior solo apoya (sin soldar). El extremo exterior solo apoya en la cara interior del cilindro A3. Posición angular ±0,1° respecto de +x con plantilla. Sin ranuras."],
+                gd=[("straight", "1,0", None, "Rectitud de los cantos de apoyo del nervio (carga vertical por contacto)")])
+        p.build()
+        return p.h
     p.notes([f"Rev. J (TT300-BX rev. 9i, cambio del mandante 01-12-2026): nervio de UNA pieza del cubo al cilindro A3 (antes 3 tramos entre almas; los ítems de los tramos 2 y 3 quedan anulados y sus códigos no se reutilizan). "
              f"Pletina {fm(P['t_rib'], 0)} × {f(g.hw)}, {int(P['N_rib'])} unidades; sin cortes ni destajes en los cruces con A1/A2: los tramos rectos se sueldan a sus costados (J14c).",
              f"Corte por plasma anidado en plancha (GEN-010/013) con el largo de corte de la tabla; recortar al largo terminado (1 mm de holgura de armado contra la cara del cubo y contra la cara interior de A3). "
@@ -486,6 +512,10 @@ def _nota_cubo_bx(ctx, jc):
     """TT300-BX rev. 9c: uniones del cubo con las planchas (núcleo BX bx.mesa.soldaduras.cubo)."""
     g = ctx.g
     a_, b_ = ctx.weld_by_id(jc[0]), ctx.weld_by_id(jc[1])
+    if M3_.mesa_k(g):                    # rev. 9j (Rev. K)
+        return (f"Rev. K: soldar a la plancha INFERIOR (base del armado) con {jc[0]}: filete z{fm(a_['z'], 0)} todo alrededor del canto exterior inferior del cubo, por dentro con la mesa abierta, antes de montar la plancha superior; "
+                f"a la plancha superior por el disco central (J19) y {jc[1]}: filete z{fm(b_['z'], 0)} en el agujero central Ø{fm(g.hole_top, 0)} " + ("del disco central (después de J19)" if ctx.m.get("mesa_disco") else "de la plancha superior") + ", desde arriba. "
+                "Sin ranuras. Buje montado después de soldar y aliviar; luego mandrinar H7 con la mesa armada y aliviada; Ra 1,6." + _nota_cubo_respaldo_j19(ctx))
     if M3_.topo_mesa(g):                 # rev. 9i (Rev. J)
         RGc_ = ((((g.bx or {}).get("mesa") or {}).get("soldaduras") or {}).get("ranuras") or {}).get("cubo") or {}
         jT_ = ", ".join(jids(ctx, "Cierre de la plancha")) or "J18"

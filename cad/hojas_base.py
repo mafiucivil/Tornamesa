@@ -640,6 +640,9 @@ def _welds_mesa_cont(ctx, add, SM, W_, byid, sc):
     org = f"calculado (núcleo BX rev. 9i: filas «Filetes J14/J15 … plancha superior» y «Tramos rectos … J14c»); mín. AWS D1.1:2020 T. 7.7 / AISC 360-22 T. J2.4 (parte más delgada) = {fm(zmin_, 0)}; §J2.2b no aplica (filete en T)"
     NV, CI = TP["nervio"], TP["cilindro"]
     L_cu = sum(int(c["n"]) * float(c["largo"]) for c in cu)
+    CR = SM.get("cierre") or {}
+    if CR.get("sin_ranuras"):          # rev. 9j (Rev. K, mandante 02-12-2026): sin ranuras; base = plancha inferior
+        return _welds_mesa_k(ctx, add, SM, W_, byid, sc, TP, CB, CR, cI, cS, cH, cu, cA, cC, cN, N, hw, zw, t_hub, NV, CI, L_cu)
     w = byid.get("J14")
     if w:
         w.update(desc="Tramos rectos A1/A2 y cilindro A3 – plancha superior", piezas=f"{', '.join(cA)}, {cC} / {cS}",
@@ -722,6 +725,90 @@ def _welds_mesa_cont(ctx, add, SM, W_, byid, sc):
                           "CALIFICAR POR ENSAYO (cl. 6, PQR; probeta de la misma geometría con macroataque)"),
                  pasadas_txt=f"{max(2, math.ceil(fl / 4.0))} capas (relleno completo)", wps_ensayo=True, wps_al_final=True)
         w["wps_n"] = 0
+    DC = SM.get("disco_central") or {}
+    if DC.get("ok") and ctx.m.get("mesa_disco"):
+        _welds_disco_central(ctx, add, W_, DC, sc, byid)
+
+
+def _welds_mesa_k(ctx, add, SM, W_, byid, sc, TP, CB, CR, cI, cS, cH, cu, cA, cC, cN, N, hw, zw, t_hub, NV, CI, L_cu):
+    """TT300-BX rev. 9j (Rev. K, decisión del mandante 02-12-2026): mesa SIN RANURAS. Se arma sobre la plancha INFERIOR (base): nervios continuos y
+    cubo con filetes por ambos costados (J15, J15b) y J17a (cubo–inferior); la plancha SUPERIOR se suelda a los nervios por dentro, por ambos costados, con
+    el brazo del soldador por el perímetro (J15s, desde A1 hacia afuera; zona del cubo solo apoyada); tramos rectos de A1/A2 y cilindro A3 al final, desde el
+    exterior, con filete POR UN LADO (J14 a las dos planchas, J14c en los extremos contra los nervios); J16 costura del cilindro. Todo del JSON."""
+    P, g = ctx.P, ctx.g
+    zmin_ = fillet_min(min(P["t_web"], g.tbo))
+    org = f"calculado (núcleo BX rev. 9j: filas «Filetes J15 …», «Filetes J15s …», «… J14 z… POR UN LADO», «… J14c …»); mín. AWS D1.1:2020 T. 7.7 / AISC 360-22 T. J2.4 (parte más delgada) = {fm(zmin_, 0)}; §J2.2b no aplica (filete en T)"
+    NS = CR.get("nervio_superior") or {}
+    r0s, r1s = float(NS.get("r0", 300.0)), float(NS.get("r1", NV["r1"]))
+    w = byid.get("J14")
+    if w:
+        w.update(desc="Tramos rectos A1/A2 y cilindro A3 – planchas inferior y superior (por un lado, desde el exterior)", piezas=f"{', '.join(cA)}, {cC} / {cI}, {cS}",
+                 tipo="Filete en T POR UN LADO (cara exterior del tramo o del cilindro), continuo, contra cada plancha; montados al final desde el perímetro (primero A1, luego A2, al final A3)",
+                 len_total=2 * L_cu + 2 * 2 * math.pi * float(CI["r"]), t_pre=float(max(P["t_web"], g.tt)), origen=org, other=None,
+                 nota="Filete por un lado: la carga vertical pasa por contacto de los cantos contra las planchas (separación ≤ 1 mm) y el filete solo toma el corte horizontal (sin giro alrededor de la raíz). ISO 5817-C; VT con espejo/boroscopio")
+    w = byid.get("J15")
+    if w:
+        w.update(desc="Nervios continuos – plancha inferior (base del armado)", piezas=f"{cN} / {cI}",
+                 tipo="Filete en T, ambos costados, continuo, a la plancha INFERIOR en todo el largo del nervio (armado sobre ella, abierto)",
+                 len_total=N * 2 * float(NV["largo"]), t_pre=float(max(P["t_rib"], g.tbo)), origen=org)
+        i0 = W_.index(w) + 1
+        j15s = add("Nervios continuos – plancha superior (por dentro, desde el perímetro)", f"{cN} / {cS}",
+                   f"Filete en T, ambos costados, continuo, a la plancha SUPERIOR desde R{fm(r0s, 0)} (A1) hasta el extremo del nervio (R{fm(r1s, 0)}), por dentro con el brazo del soldador por el perímetro, antes de montar A1/A2/A3; zona del cubo R{fm(P['D_hub'] / 2, 0)}–R{fm(r0s, 0)} sin soldar (contacto)", "fillet",
+                   core=(zw, org), t=P["t_rib"], t_pre=float(max(P["t_rib"], g.tt)), len_total=N * 2 * (r1s - r0s), wps=7, end="VT 100 % (espejo/boroscopio) · MT donde se alcance",
+                   other=dict(kind="fillet", size=f"z{fm(zw, 0)}"), jid="J15s",
+                   nota="Alcance del brazo: canal de " + fm(float((CR.get('alcance') or {}).get('canal', 0)), 0) + " mm en R" + fm(r0s, 0) + " y " + fm(float((CR.get('alcance') or {}).get('profundidad', 0)), 0) + " mm de profundidad: VERIFICAR EN MAQUETA antes de producción. ISO 5817-C")
+        j15s["nivel"] = "ISO 5817-C"
+        j14c = add("Tramos rectos A1/A2 – costados de los nervios (extremos, por un lado)", f"{', '.join(cA)} / {cN}",
+                   f"Filete en T POR UN LADO (cara exterior), vertical (3F) en cada extremo oblicuo ({fm(cu[0]['angulo_extremo'], 1)}° fuera de escuadra) del tramo recto contra el costado del nervio continuo ({sum(int(c['n']) for c in cu)} tramos), desde el exterior", "fillet",
+                   core=(zw, org), t=P["t_web"], t_pre=float(max(P["t_web"], P["t_rib"])), len_total=sum(int(c["n"]) for c in cu) * 2 * hw, wps=7, end="VT 100 % · MT 100 %",
+                   other=None, jid="J14c", nota="Lado exterior (accesible desde el perímetro); el lado interior queda cerrado. Ángulo diedro ≈ 77° / 103°: filete en T dentro de 60°–135° (AWS D1.1:2020, a confirmar en la edición vigente)")
+        j15b = add("Nervios continuos – cubo (extremo interior)", f"{cN} / {cH}", f"Filete en T, ambos lados, vertical (3F) en el extremo interior de cada nervio contra la cara del cubo ({N} nervios), con la mesa abierta", "fillet",
+                   core=(zw, f"calculado (memoria, soldadura de almas y nervios); mín. AWS D1.1:2020 Tabla 7.7 / AISC 360-22 Tabla J2.4 por la parte más delgada = {fm(fillet_min(P['t_rib']), 0)}"),
+                   t=P["t_rib"], t_pre=t_hub, len_total=N * 2 * hw, wps=7, end="VT 100 % · MT 100 %", other=dict(kind="fillet", size=f"z{fm(zw, 0)}"), jid="J15b",
+                   nota=f"precalentamiento por la parte más gruesa: pared del cubo de {fm(t_hub, 0)} mm (AWS D1.1:2020 Tabla 5.8)")
+        for j_ in (j15s, j14c, j15b):
+            W_.remove(j_)
+        for k_, j_ in enumerate((j15s, j15b)):
+            W_.insert(i0 + k_, j_)
+        W_.insert(W_.index(byid["J14"]) + 1 if byid.get("J14") in W_ else i0, j14c)
+    w = byid.get("J16")
+    if w:
+        w.update(desc="Costura vertical del cilindro A3 (placa cilindrada)", piezas=cC,
+                 tipo="A tope en V simple 60°, CJP precalificada B-U2 soldada por ambos lados con resanado (1 costura, entre nervios); esmerilada a ras por dentro y por fuera; se suelda antes de montar el cilindro",
+                 prep="V 60°, abertura de raíz R = 0–3, talón f = 0–3; resanado de la raíz hasta metal sano por el reverso", prep_txt="60°", backing=None, backing_txt=None, sin_respaldo=True, des="B-U2",
+                 det=dict(ang=60.0, root=3.0, face=2.0), len_total=hw * int(CI["costuras"]), end="VT 100 % · UT 100 %",
+                 fam_txt="Ranura en V simple 60° a tope, sin respaldo, soldada por ambos lados con resanado, penetración completa (CJP): AWS D1.1:2020 Figura 5.1, B-U2 (SMAW; con GMAW/FCAW, B-U2-GF; verificar en la edición vigente)",
+                 pasadas_txt=f"{w['pasadas']} (lado 1 + resanado + lado 2)", nota=f"{CI['costura']}. ε de conformado {fm(CI['eps_pct'], 2)} % ≤ {fm(CI['eps_lim'], 0)} %: sin tratamiento térmico (ASME VIII UCS-79 como referencia)")
+    A_ = CB.get("J17a")
+    w = byid.get("J17a")
+    if w and A_:
+        z_ = float(A_["z"])
+        o_ = f"núcleo BX (bx.mesa.soldaduras.cubo.J17a: FU {fm(A_['fu'], 3)} con H = {fm(CB['H_kN'], 1)} kN; {A_['norma']})"
+        w.update(desc="Cubo – plancha inferior (filete del canto exterior del cubo, por dentro)", piezas=f"{cH} / {cI}", sym="fillet", groove=False,
+                 tipo=f"Filete en T z{fm(z_, 0)} todo alrededor del canto exterior del cubo (Ø{fm(2 * A_['r'], 0)}) contra la cara interior de la plancha inferior; por dentro, con la mesa abierta, antes de montar la plancha superior",
+                 prep="Sin preparación", prep_txt="", t=float(g.tbo), z=z_, a=round(z_ * 0.7071, 1), size_txt=f"z{fm(z_, 0)}", garganta=f"a = {fm(z_ * 0.7071, 1)}", cateto=f"z = {fm(z_, 0)}",
+                 pasadas=passes(z=z_), origen=o_, t_pre=t_hub, en_T=False, contorno=True, end="VT 100 % · MT 100 %", len_total=float(A_["largo"]),
+                 nota=f"Acceso: {A_['acceso']}. Destijer inferior {fm(CB['destijer_cubo'], 0)}×{fm(CB['destijer_cubo'], 0)} de los nervios contra el cubo (libra el cordón). {o_}",
+                 other=dict(kind="fillet", size=f"z{fm(z_, 0)}"))
+        for k_ in ("txt_corto", "t_alma", "en_T_pjp", "pjp", "refuerzo", "no_backing"):
+            w.pop(k_, None)
+    B_ = CB.get("J17b")
+    w = byid.get("J17b")
+    if w and B_:
+        zb = float(B_["z"])
+        o_ = f"núcleo BX (bx.mesa.soldaduras.cubo.J17b: FU {fm(B_['fu'], 3)} con H = {fm(CB['H_kN'], 1)} kN; {B_['norma']})"
+        cD_ = sc("mesa_disco") if ctx.m.get("mesa_disco") else None
+        w.update(desc=(f"Cubo – disco central (filete en el agujero Ø{fm(2 * B_['r'], 0)} del disco, sobre la cara del cubo)" if cD_ else f"Cubo – plancha superior (filete en el agujero central Ø{fm(2 * B_['r'], 0)})"),
+                 piezas=f"{cH} / {cD_ or cS}", sym="fillet", groove=False,
+                 tipo=f"Filete z{fm(zb, 0)} todo alrededor en el borde del agujero central Ø{fm(2 * B_['r'], 0)} {'del disco central (después de J19)' if cD_ else 'de la plancha superior'}, sobre la cara superior del cubo; desde arriba",
+                 prep="Sin preparación", prep_txt="", t=float(g.tt), z=zb, a=round(zb * 0.7071, 1), size_txt=f"z{fm(zb, 0)}", garganta=f"a = {fm(zb * 0.7071, 1)}", cateto=f"z = {fm(zb, 0)}", pasadas=passes(z=zb),
+                 origen=o_, t_pre=t_hub, en_T=False, contorno=True, end="VT 100 % · MT 100 %", len_total=float(B_["largo"]), nota=f"Acceso: {B_['acceso']}; holgura del cordón a la tapa retenedora {fm(B_['holgura_tapa'], 1)} mm. {o_}",
+                 filete_agujero=dict(z=zb, t=float(g.tt), tw=float(B_["t_pared"]), r=float(B_["r"]), en_disco=bool(B_.get("en_disco") and ctx.m.get("mesa_disco"))), other=None)
+        w.pop("txt_corto", None)
+        w.pop("t_alma", None)
+    w = byid.get("J18")
+    if w in W_:
+        W_.remove(w)                  # rev. 9j: sin ranuras de cierre
     DC = SM.get("disco_central") or {}
     if DC.get("ok") and ctx.m.get("mesa_disco"):
         _welds_disco_central(ctx, add, W_, DC, sc, byid)
@@ -928,7 +1015,10 @@ def ranuras_cierre(ctx):
     P, g, D = ctx.P, ctx.g, ctx.D
     out = []
     nr = int(P["N_rib"])
-    RG = ((((getattr(g, "bx", None) or {}).get("mesa") or {}).get("soldaduras") or {}).get("ranuras") if g.opt == 4 else None)
+    SMk_ = (((getattr(g, "bx", None) or {}).get("mesa") or {}).get("soldaduras") or {}) if g.opt == 4 else {}
+    if (SMk_.get("cierre") or {}).get("sin_ranuras"):
+        return []                        # rev. 9j (Rev. K): mesa sin ranuras
+    RG = SMk_.get("ranuras") if g.opt == 4 else None
     if RG:                               # TT300-BX: geometría y posiciones del núcleo BX (rev. 9g: ranura 15 × L sin respaldo, L por elemento) → (elemento, ubicación, ángulos, cant., L)
         CONT_ = RG.get("plancha") == "inferior"      # rev. 9i: ranuras en la plancha inferior; tramos rectos y pared del cubo
         for a in RG["almas"]:
@@ -1094,6 +1184,9 @@ def inspecciones(ctx):
         ("Soldadura", "Inspección visual VT 100 % (ISO 17637 / AWS D1.1:2020 cláusula 8) de todas las juntas del programa antes de cualquier END.", "100 %", "VT"),
         ("Soldadura", "Partículas magnéticas MT en filetes críticos (" + ("mejillas, collar, orejas de izaje, bancadas" if g.modo == 1 else "PJP y filetes de refuerzo del soporte del ojal E, collar, orejas de izaje") + (", pórticos y prolongaciones de la leva" if g.FLG else "") + (", topes de la interfaz" if g.opt and g.removable else "") + ", almas y nervios) y en ranuras; 10 % en marco" + (" y anillo de la madera" if g.wood else "") + ".", "Según programa (100 % / 10 %)", "MT"),
         ("Soldadura", "Ultrasonido UT de uniones CJP (" + ("" if g.mesa_entera else "anillos, ") + "planchas de la mesa, cubo, empalmes de almas" + (", paredes y muñones del soporte del ojal E" if g.modo == 2 else "") + ("; pasadores de empuje–" + ("planchas" if g.mesa_entera else "anillos") + " (PJP, tras el esmerilado a ras)" if ctx.m.info.get("pasadores_empuje") else "") + "), según AWS D1.1:2020 cláusula 8 (cargas estáticas). Los filetes (collar, orejas de izaje) se controlan con MT 100 % y medición del tamaño; UT de laminación de la plancha base bajo esos filetes (ASTM A578 nivel B).", "100 %", "UT"),
+        *([("Soldadura", "Rev. K (mesa sin ranuras): maqueta del canal entre nervios ANTES de producción (2 nervios + tramo de plancha superior, 700 mm de profundidad, 166 mm de alto) para demostrar el alcance del brazo y la sanidad de J15s (macroataque); "
+                          "filetes interiores J15s y por un lado J14/J14c: ISO 5817-C, VT 100 % con espejo o boroscopio y MT donde se alcance; separación de armado ≤ 1 mm.", "1 maqueta + 100 %", "VT / macro")]
+          if __import__("modelo3d_tt300c").mesa_k(g) else []),
         *([("Soldadura", "Líquidos penetrantes PT en soldaduras de acero inoxidable (" + (inox_juntas_txt(ctx) if g.opt == 4 else "barras del rebaje UHMW") + ").", "100 %", "PT")] if any("ER309L" in w["aporte"] for w in getattr(ctx, "welds", [])) else []),
         *([("Dimensional", (lambda I_: f"Refuerzos de esquina ({ctx.code('refuerzo').replace(CODE + '-', '')}, {len(I_['esquinas'])} u.): cantos exteriores al ras de los bordes de la base (±1; PJP J-R3 esmerilada al ras); "
                                          f"contacto con la base ≤ 1 mm antes de los tapones (galga); cara superior plana 1 mm en {fm(I_['lado'], 0)} (apoyo de las piezas soldadas encima); "

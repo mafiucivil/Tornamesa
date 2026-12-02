@@ -686,6 +686,8 @@ que hay cambios (aunque una lámina no cambie). La emisión del cálculo rev. 9d
   | G | 24-11-2026 | rev. 9f | Cubo MES-011: J17b en el agujero del disco central MES-016 y cara superior del cubo como respaldo de J19 (solo textos de lámina; sin cambios de cálculo) |
   | H | 24-11-2026 | rev. 9g | Ranuras J18 de 15 × L sin respaldo (no precalificadas, WPS por ensayo; L 110 / 120 / 155 por elemento); se anulan las tiras MES-015, J18r y los destijeres superiores de los nervios; ranuras dibujadas en MES-001 |
   | I | 25-11-2026 | rev. 9h | Ranuras J18: largo mínimo por elemento con FU ≤ 1 para el corte horizontal propio, con la excentricidad e (A1 y A2 30, A3 45; nervios 30 / 55 / 115; 70 ranuras, 3850 mm); el vertical pasa por contacto |
+  | J | 01-12-2026 | rev. 9i | Mesa: nervios continuos, A1/A2 en tramos rectos, A3 cilindrada; superior con filetes (sin ranuras), cierre por la plancha inferior con ranuras J18 desde afuera (mandante 01-12-2026) |
+  | K | 02-12-2026 | rev. 9j | Mesa sin ranuras (se anula J18 en ambas planchas): base = plancha inferior con nervios y cubo; superior soldada por dentro desde el perímetro (desde A1; zona del cubo solo apoyada); A1/A2/A3 al final con filete por un lado desde el exterior (mandante 02-12-2026) |
 
 - **Dónde se usa** (`cad/generar_paquete.py` llama a `geom.set_rev(bx.revisiones[-1].letra)` en cuanto detecta el bloque «bx»): códigos de lámina y nombres de
   archivo (`planos/TT300C-XXX-NNN-D.pdf/.dxf`), códigos de pieza del despiece (`TT300C-ACC-016-7-D`, misma letra que la lámina), campo REV. del cajetín,
@@ -988,6 +990,8 @@ que el FU tiene que estar cercano a 1. No seas conservador, recuerda que la plac
 
 ### 13.14 Revisión 9i (01-12-2026, emisión Rev. J): nervios continuos, almas A1/A2 en tramos rectos, A3 cilindrada; cierre por la plancha inferior (cambio del mandante)
 
+> **Reemplazada en el cierre de la mesa por la Rev. K (§13.15):** el armado sobre la plancha superior y las ranuras J18 de la plancha inferior quedan anuladas; la topología (nervios continuos, tramos rectos de A1/A2, A3 cilindrado) se mantiene. La Rev. J se conserva con `bx_mesa_cierre = 0`.
+
 **Cambio del mandante (01-12-2026), textual:** «necesito que los rayos rojos (nervios radiales) sea una pieza continua. Esto permitirá que la placa de
 22mm inferior del disco y la placa de 22mm superior del disco se suelde directo a los atiesadores (sin realizarle destajes a la placa superior) ya que
 se soldará por los costados laterales. Y los azules (almas A1 R300 y A2 R590) sean tramos rectos que se suelden por el interior. El anillo más externo
@@ -1049,3 +1053,46 @@ Pasadores (R930, Ø85): la ranura más cercana (A3, R847,5) queda a 40 mm del ag
 
 **Piezas:** MES-005 / MES-006 = tramos rectos A1 / A2 (14 + 14), MES-007 = cilindro A3 (1), MES-008 = nervio continuo (14); MES-009 y MES-010
 (tramos 2 y 3 del nervio) quedan **anulados**, sus códigos e ítems no se reutilizan. Masa de almas + nervios: 3D 208,2 kg (Rev. I: 208,8 kg).
+
+### 13.15 Revisión 9j (02-12-2026, emisión Rev. K): mesa sin ranuras — base = plancha inferior, superior soldada por dentro desde el perímetro (decisión del mandante)
+
+**Decisión del mandante (02-12-2026), textual:** «Es un sandwich de elementos soldados: Base de 22mm con atiesadores de manera radial, se sueldan por
+ambos lados. Luego se pone la plancha superior de 22mm, se mete el brazo de un trabajador por el perímetro y se sueldan atiesadores con plancha superior
+por ambos lados. Luego se ponen las planchas rectas alrededor de distintos diámetros, los cuales se sueldan desde el exterior, queda soldadura por un
+lado.» Respuestas a las consultas: «A3 se mantiene cilindrado, acepto lo del cubo, procede» (zona del cubo sin soldar a la superior si el cálculo lo
+permite). Antes: «El disco superior … Elimina las ranuras … se suelda por el lado (por dentro). Va sin las plaquitas de respaldo» y «La plancha inferior
+de 22mm se soldará por dentro … Elimina las ranuras.»
+
+Parámetro `bx_mesa_cierre` (1 = Rev. K, por defecto; 0 = Rev. J con ranuras J18 en la inferior). Implementación: `cierreOf`, `topoOf`, `cuboOf`,
+`soldMesaOf` y `weldRows` en `packages/core/tt300bx.js`; láminas en `cad/hojas_base.py` (`_welds_mesa_k`), `cad/pie_mesa_entera.py`, `cad/pie_b.py`,
+`cad/hojas_con.py`, `cad/informe.py` y `cad/modelo3d_tt300c.py` (`mesa_k`).
+
+**Secuencia (GEN-014, CON-014):**
+1. Plancha **inferior** = base del armado (cara interior arriba). Cubo y 14 nervios continuos: J17a (filete z8 del canto exterior del cubo, por dentro),
+   J15 (nervio–inferior, filete z8 a ambos costados, todo el largo), J15b (nervio–cubo, vertical, ambos lados). Pasadores en la inferior.
+2. Plancha **superior** apretada contra los cantos (≤ 1 mm). J15s: nervio–superior, filete z8 a ambos costados, **por dentro con el brazo del soldador por
+   el perímetro**, desde R300 (A1) hasta el extremo del nervio (R835). **Zona del cubo R155–R300 sin soldar** (contacto).
+3. Disco central: J19 (CJP B-U4a, respaldo = cubo) y J17b, desde arriba (sin cambios).
+4. Desde el perímetro: tramos rectos de **A1 (primero)**, luego **A2** (tapan el acceso a A1) y **cilindro A3** (costura J16 antes de montarlo);
+   **filete z8 por un lado** (cara exterior) a las dos planchas (J14) y en los extremos de los tramos contra los nervios (J14c). Los extremos de los nervios
+   solo apoyan en la cara interior del cilindro (no accesibles; se anula J15c).
+5. J-P1, alivio, planeado de la cara inferior (planitud 0,20), mandrinado en línea, lámina inoxidable (ya sin ranuras debajo).
+
+**Verificaciones (filas BX, base de la rev. 9h: flujo de corte del sándwich axisimétrico + 1.er armónico de M = φ·W·e, q_máx = 662 N/mm en R800):**
+
+| Junta / verificación | Fórmula | FU |
+|---|---|---|
+| J15 nervio–inferior, z8 ambos costados | f = √(q_h² + q_v²)/(2·0,707·z) ≤ 0,60·F_EXX/2,00 (AISC 360-22 J2.4; BTH-1 §3-3.4) | 0,441 |
+| J15s nervio–superior, z8 ambos costados (R300–R835) | ídem | 0,441 |
+| Zona del cubo sin soldar: ∫q = 8,57 kN/nervio sumado a J15s A1–A2 (q_eq = 335 + 8,57e3/290 = 364 N/mm) | ídem con q_eq | 0,291 |
+| Zona del cubo: corte del nervio sin ala superior en R300 | τ = q/t ≤ 0,6Fy/1,50 (AISC 360-22 G2.1) | 0,080 |
+| Zona del cubo: fuerza radial en J19 (informativa) | σ = N·F/(2π·r·t) ≈ 6,2 MPa | — |
+| J14 tramos A1 / A2 / cilindro A3, z8 por un lado | f = q_h/(0,707·z), q_h = abs(Q₁)·faja/h_w | 0,022 / 0,116 / 0,146 |
+| J14c extremos de A1 / A2, z8 por un lado | τ = V/(0,707·z·h_w), V = q_v·l/2 (conservador) | 0,154 / 0,302 |
+| J17a cubo–inferior, filete z8 | f = H/(π·d·0,707·z) ≤ 0,60·F_EXX/(1,20·N_d) | 0,577 |
+| Alcance: canal entre nervios en R300 ≥ 120 mm / profundidad ≤ 700 mm | 126,6 mm / 700 mm (criterio del proyecto) | 0,948 / 1,000 |
+
+**Supuestos abiertos (GEN-009):** alcance del brazo (verificar en maqueta antes de producción: 2 nervios y tramo de plancha superior, 700 mm de
+profundidad, macroataque); filetes por un lado en uniones en T (carga vertical por contacto, sin giro alrededor de la raíz: verificar en la edición
+vigente de AWS D1.1); FEA de la placa con almas anulares frente a los tramos rectos (flecha 7,5 / 14,8 mm); inspección de los filetes interiores ISO
+5817-C con VT por espejo o boroscopio. Se anulan J18 (ambas planchas), su WPS por ensayo y la nota de cruces de las ranuras con la lámina inoxidable.

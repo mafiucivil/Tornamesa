@@ -218,6 +218,8 @@ def _dest_txt(g):
     """Destijeres del tramo 1 (TT300-BX rev. 9c: la esquina inferior contra el cubo libra el cordón de J17a)."""
     import modelo3d_tt300c as M3
     d = M3.dest_cubo(g)
+    if M3.mesa_k(g):                     # rev. 9j (Rev. K): solo el destijer inferior contra el cubo (J17a a la plancha inferior)
+        return f"nervio continuo: destijer {fm(d or 15.0, 0)} × {fm(d or 15.0, 0)} abajo contra el cubo; sin destijeres contra A3"
     if M3.topo_mesa(g):                  # rev. 9i: nervio continuo, destijeres solo arriba
         return f"nervio continuo: destijer {fm(d or 15.0, 0)} × {fm(d or 15.0, 0)} arriba contra el cubo y 15 × 15 arriba contra A3; abajo ninguno"
     return f"destijer {fm(d, 0)} × {fm(d, 0)} (esquina inferior contra el cubo) y 15 × 15 (otras 3)" if d else "destijeres 15 × 15"
