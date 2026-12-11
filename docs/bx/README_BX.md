@@ -690,6 +690,7 @@ que hay cambios (aunque una lámina no cambie). La emisión del cálculo rev. 9d
   | K | 02-12-2026 | rev. 9j | Mesa sin ranuras (se anula J18 en ambas planchas): base = plancha inferior con nervios y cubo; superior soldada por dentro desde el perímetro (desde A1; zona del cubo solo apoyada); A1/A2/A3 al final con filete por un lado desde el exterior (mandante 02-12-2026) |
   | L | 02-12-2026 | rev. 9k | Refuerzo de esquina de 40 mm (sin stock de 45; mandante 02-12-2026): 550 × 550 × 40, BAS-047 (BAS-045 anulado), 5 tapones Ø48; paredes y muñones del soporte E +5 mm (eje E sin cambio); FEA de la base repetida con 40 |
   | M | 03-12-2026 | rev. 9l | Pastillas de UHMW sin tornillo (mandante 03-12-2026): a presión en el agujero del portador y cautivas entre la base y la mesa; se eliminan los 44 tornillos ISO 10642 M12 y las roscas ciegas de la base (§13.17) |
+  | N | 11-12-2026 | rev. 9m | Portador con 44 agujeros Ø180 (antes Ø184) en los mismos centros, para las pastillas ya fabricadas Ø180,5 × 30; interferencia 0,5 y saliente 8 sin cambio (§13.18) |
 
 - **Dónde se usa** (`cad/generar_paquete.py` llama a `geom.set_rev(bx.revisiones[-1].letra)` en cuanto detecta el bloque «bx»): códigos de lámina y nombres de
   archivo (`planos/TT300C-XXX-NNN-D.pdf/.dxf`), códigos de pieza del despiece (`TT300C-ACC-016-7-D`, misma letra que la lámina), campo REV. del cajetín,
@@ -1169,4 +1170,32 @@ avellanado); se eliminan 44 tornillos comerciales de la lista de compras (GEN-00
 
 **Supuestos (GEN-009).** Confirmar con el proveedor del UHMW el ajuste a presión para el montaje y el manejo; con la mesa izada las pastillas quedan
 libres (se reemplazan a mano); en transporte con el equipo volcado o sin la mesa no hay retención.
+
+### 13.18 Revisión 9m (11-12-2026, emisión Rev. N): portador con 44 agujeros Ø180 en los mismos centros (decisión del mandante)
+
+Pedido del mandante (11-12-2026), textual: «necesito que generes el plano de la plancha que recibe los UHMW, con perforación de 180mm y con 44
+perforaciones. No cambies nada más del resto de cosas.» Motivo: las pastillas ya se fabricaron con la medida de la emisión anterior a la rev. 7b
+(Ø de corte 180,5 × 30 para agujero Ø180, interferencia 0,5).
+
+**Qué cambia.** Parámetro aditivo `bx_d_ag` = 180 (0 = Ø de la selección automática): la selección automática sigue eligiendo el patrón de la
+rev. 7b (44 pastillas, patrón radial, paso 234, ligamento mínimo 50); los CENTROS se conservan exactamente (los anillos se ubican con el Ø de la
+selección, `d_lay` = 184) y solo el Ø del agujero y de la pastilla pasa a 180 (corte 180,5 ± 0,20, agujero ± 0,3). Forzar solo `bx_dp` = 180 da
+otro patrón (45 pastillas): no se usa. Sin cambios: portador de 22 (A572 Gr. 50), R137–R995, soldaduras, saliente 8, interferencia 0,5, base,
+mesa y el resto del equipo.
+
+| Fila (FU) | Rev. M (Ø184) | Rev. N (Ø180) |
+|---|---|---|
+| Pastillas: presión máxima / presión + sobrepresión por planitud | 0,720 / 0,835 | 0,752 / 0,872 |
+| Pastillas: PV en la pastilla más exigida | 0,763 | 0,797 |
+| Pastillas: aplastamiento contra la pared del agujero | 0,743 | 0,760 |
+| Pastillas: deformación radial por interferencia | 0,217 | 0,222 |
+| Pastillas: cautividad con la mesa montada | 0,732 | 0,732 |
+| Pastillas: Ø de corte ≤ 185 | 0,997 | 0,976 |
+| Portador: corte por torsión en la sección neta (r = 853) | 0,486 | 0,455 |
+| Portador: ligamento junto a la pastilla más cargada | 0,415 | 0,415 |
+| Portador: filetes perimetrales exterior / interior | 0,276 / 0,524 | 0,277 / 0,521 |
+| Lámina / plancha de la mesa: flexión de la celda entre pastillas | 0,101 / 0,056 | 0,112 / 0,062 |
+
+Holgura radial en frío (−10 °C) 0,49 → 0,48 mm; presión del ajuste a 20 °C 6,92 → 7,07 MPa; p máx. 3,60 → 3,76 MPa. Masas: pastilla 0,778 →
+0,745 kg (total 34,2 → 32,8 kg); portador 326,7 → 335,4 kg (agujeros menores). Todas las filas BX de pastillas y portador quedan ≤ 1.
 

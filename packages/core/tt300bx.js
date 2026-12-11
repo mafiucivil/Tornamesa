@@ -43,6 +43,7 @@ const BX = (() => {
     Object.freeze({ letra: "K", fecha: "02-12-2026", rev_calculo: "9j", descripcion: "Mesa sin ranuras (se anula J18 en ambas planchas): base = plancha inferior con nervios y cubo; superior soldada por dentro desde el perímetro (desde A1; zona del cubo solo apoyada); A1/A2/A3 al final con filete por un lado desde el exterior (mandante 02-12-2026)" }),
     Object.freeze({ letra: "L", fecha: "02-12-2026", rev_calculo: "9k", descripcion: "Refuerzo de esquina de 40 mm (sin stock de 45; mandante 02-12-2026): 550 × 550 × 40, BAS-047 (BAS-045 anulado), 5 tapones Ø48; paredes y muñones del soporte E +5 mm (eje E sin cambio); FEA de la base repetida con 40" }),
     Object.freeze({ letra: "M", fecha: "03-12-2026", rev_calculo: "9l", descripcion: "Pastillas de UHMW sin tornillo (mandante 03-12-2026): a presión en el agujero del portador y cautivas entre la base y la mesa; se eliminan los 44 tornillos ISO 10642 M12 y las roscas ciegas de la base" }),
+    Object.freeze({ letra: "N", fecha: "11-12-2026", rev_calculo: "9m", descripcion: "Portador con 44 agujeros Ø180 (antes Ø184) en los mismos centros, para las pastillas ya fabricadas Ø180,5 × 30 (mandante 11-12-2026); interferencia 0,5 y saliente 8 sin cambio" }),
   ]);
   const REV_PLANOS = REVISIONES_PLANOS[REVISIONES_PLANOS.length - 1].letra;
 
@@ -79,6 +80,7 @@ const BX = (() => {
     ["bx_mu_base", "Pastillas: μ de límite inferior de la cara inferior del UHMW contra la plancha base de acero seca y desengrasada (toma parte del arrastre: el residual (μ_top,máx − μ_b)·N va a la pared y al tornillo). Supuesto 0,10: límite inferior del rango de μ de UHMW sobre acero seco de las fichas de fabricante (p. ej. TIVAR 1000, Mitsubishi Chemical: 0,10–0,20, ASTM D1894), confianza C", "–", 0.10, 0, 0.3, 0.01],
     ["bx_mu_base_on", "Pastillas: camino del arrastre por la cara inferior (1 = sí, con μ_b; 0 = la pared toma todo)", "–", 1, 0, 1, 1],
     ["bx_dp", "Pastillas: Ø (0 = automático, con Ø de corte ≤ bx_dp_max)", "mm", 0, 0, 250, 5],
+    ["bx_d_ag", "Pastillas: Ø del agujero del portador (y Ø nominal de la pastilla) forzado, conservando los CENTROS de la selección automática (rev. N, mandante 11-12-2026: 44 agujeros Ø180 para las pastillas ya fabricadas Ø180,5; 0 = el Ø de la selección)", "mm", 180, 0, 250, 1],
     ["bx_dp_max", "Pastillas: Ø de corte máximo (se cortan de cuadrados de bx_cuad_uh del proveedor; decisión del mandante 18-11-2026: Ø ≤ 185)", "mm", 185, 60, 300, 1],
     ["bx_cuad_uh", "Pastillas: lado de los cuadrados de UHMW del proveedor de los que se cortan (ULTRA VST 190 × 190)", "mm", 190, 60, 400, 1],
     ["bx_rho_uh", "UHMW: densidad (ULTRA VST, ficha Plastigen: 0,97; antes 0,94)", "g/cm³", 0.97, 0.9, 1, 0.01],
@@ -666,8 +668,8 @@ const BX = (() => {
     }
     return all;
   }
-  function layout(P, C, d, s, lig, nw, pat, dPlug, hs, tc, drops) {
-    const s0 = sites(P, C, d, s, lig, nw, pat, dPlug, tc, drops), all = nw >= 1 ? oneHop(s0, s, C, d, lig) : s0, pucks = all.filter((q) => !q.w), welds = all.filter((q) => q.w);
+  function layout(P, C, d, s, lig, nw, pat, dPlug, hs, tc, drops, dSite) {   // dSite (rev. N): Ø con que se ubican los centros (los de la selección automática); d: Ø real del agujero y la pastilla
+    const s0 = sites(P, C, dSite || d, s, lig, nw, pat, dPlug, tc, drops), all = nw >= 1 ? oneHop(s0, s, C, d, lig) : s0, pucks = all.filter((q) => !q.w), welds = all.filter((q) => q.w);
     if (!pucks.length) return null;
     const SH = shp(P, d, tc || lig), H = hashOf(pucks, s), Ap = SH.Ap, n = Math.ceil(C.Ro / hs), dA = hs * hs;
     const acc = pucks.map(() => ({ A: 0, M: 0, Mx: 0, My: 0 }));
@@ -687,7 +689,7 @@ const BX = (() => {
       return { x: q.x, y: q.y, r: q.r, A: a.A, N, p, off: q.off, Ai, f: q.f || 1, trim: !!q.trim, hx: q.hx != null ? q.hx : q.x, hy: q.hy != null ? q.hy : q.y };
     });
     const FA = Math.max(...lista.map((q) => q.p * q.Ai)), Asum = lista.reduce((a, q) => a + q.Ai, 0);
-    return { lig, drops: drops || null, all, pucks: lista, welds, pMax, iMax, Nsum, Ap, Aint: Aint || Math.max(...lista.map((q) => q.A)), cov: Asum / (Math.PI * (C.Ro * C.Ro - C.Ri * C.Ri)), SH, FA, Asum };
+    return { lig, drops: drops || null, all, pucks: lista, welds, pMax, iMax, Nsum, Ap, Aint: Aint || Math.max(...lista.map((q) => q.A)), cov: Asum / (Math.PI * (C.Ro * C.Ro - C.Ri * C.Ri)), SH, SH_lay: dSite && dSite !== d ? shp(P, dSite, tc || lig) : null, FA, Asum };
   }
   // Camino del arrastre en el portador: cada pastilla empuja la pared de su agujero; el portador lo lleva por los ligamentos hasta el tapón más cercano
   // (árbol de saltos: búsqueda en anchura desde los tapones; cada pastilla entrega a un vecino un salto más cerca). F_lig = mayor flujo por un ligamento;
@@ -880,7 +882,8 @@ const BX = (() => {
     const dAl = Math.abs(M.al - P.bx_al_st * 1e-6), sTh1 = M.E * dAl * dTd, sTh = sTh1 / (1 - M.nu), Kp = Math.PI ** 2 * M.E / (12 * (1 - M.nu ** 2));
     const srMax = sTh > 0 ? Math.min(400, te * Math.sqrt(2 * Kp * 0.8 / sTh)) : 400;   // panel cuadrado k = 2 con σ/σ_cr = 0,8
     const PN = lamPanels(P, Rlo);
-    const tr = L.pucks.map((q) => [SH.rMin(q.hx, q.hy) - cl, SH.rMax(q.hx, q.hy) + cl]).sort((a, b) => a[0] - b[0]), trk = [];
+    const SHt = L.SH_lay || SH;   // rev. N: pistas de la selección (Ø d_lay ≥ d): los tapones de la lámina no se mueven
+    const tr = L.pucks.map((q) => [SHt.rMin(q.hx, q.hy) - cl, SHt.rMax(q.hx, q.hy) + cl]).sort((a, b) => a[0] - b[0]), trk = [];
     tr.forEach(([a, b]) => { const l = trk[trk.length - 1]; if (l && a <= l[1]) l[1] = Math.max(l[1], b); else trk.push([a, b]); });
     const inTrack = (r) => trk.some(([a, b]) => r + D / 2 > a && r - D / 2 < b);
     const lo = Rli + e, hi = Rlo - e, free = []; let cur = lo;
@@ -956,7 +959,8 @@ const BX = (() => {
     const cand = [], lays = new Map();
     for (const pat of pats) for (const nw of nws) for (const tc of tcs) for (const d of ds) {
       const lig = ligOf(tc), s = fz ? fz.s : d + lig, dPlug = d;
-      const layK = (dr) => { const key = [d, s, lig, nw, SQ ? tc : 0, pat, (dr || []).join(",")].join("|"); if (!lays.has(key)) lays.set(key, layout(P, C, d, s, lig, nw, pat, dPlug, fz ? 4 : 8, tc, dr)); return lays.get(key); };
+      const dLay = fz && fz.d_lay ? fz.d_lay : null;   // rev. N: centros de la selección con Ø d_lay, agujeros y pastillas de Ø d
+      const layK = (dr) => { const key = [d, s, lig, nw, SQ ? tc : 0, pat, (dr || []).join(","), dLay || 0].join("|"); if (!lays.has(key)) lays.set(key, layout(P, C, d, s, lig, nw, pat, dPlug, fz ? 4 : 8, tc, dr, dLay)); return lays.get(key); };
       const L0 = layK(fz ? (fz.drops || null) : null); if (!L0) continue;
       const crs = !fz && !(ds.length === 1 && tcs.length === 1);   // malla fina de la torsión si la geometría está fijada (Ø y espesor dados): la selección ve el FU definitivo
       const tq0 = nw >= 1 ? null : torsion(L0, C, d, tc, (i) => C.muEff * L0.pucks[i].p * L0.pucks[i].Ai, crs), vars = [[fz ? (fz.drops || null) : null, L0, tq0]];
@@ -1039,7 +1043,8 @@ const BX = (() => {
     const A_ss = LAM ? PL.area : Math.PI * (C.Ro ** 2 - C.Ri ** 2), mSS = M.rho * A_ss * tss;
     const bx = Object.assign({ t_ss: tss, t_ss_req: tReq, t_flex: tVoid, delta: tc + hp + tss, mTop: mSS, mSS, mUH: fSum * mPuck1, mCar: mCarPl + mFil, t_c: tc, h_p: hp }, pinHooks(P));
     const geo = { DT, kI, dFl, tq, drops: drops || null, candList: cand.map((c) => ({ d: c.d, tc: c.tc, s: c.s, hp: c.hp, nw: c.nw, fuMax: c.fuMax, fus: c.fus, cost: c.cost })), capWh: capWh(d), C, M, pat, nw, tc, d, s, lig, dPlug, hp, H, delta, iLo, iHi, dCold, dHot, tolS, dal, L, fl, tss, tReq, tHead, tVoid, aV, sad, dT, kT, sb, BL, BF, PL, LAM, dTd, nP, nW, Ap, holeSp, dkSp, mPuck1, mCarPl, mFil, mSS, A_ss, tcMin, cand: cand.length, candOk: okC.length };
-    return { bx, geo, frozen: { t_c: tc, d, s, lig, h_p: hp, t_ss: tss, sb, sp: PL ? PL.sc : null, i: delta, nw, pat, drops: drops || null } };
+    geo.d_lay = fz && fz.d_lay ? fz.d_lay : null;
+    return { bx, geo, frozen: { t_c: tc, d, s, lig, h_p: hp, t_ss: tss, sb, sp: PL ? PL.sc : null, i: delta, nw, pat, drops: drops || null, d_lay: geo.d_lay } };
   }
   // Rev. 9: claves aditivas del gancho para las filas de pasadores y pivote del núcleo (tt300c.js lee P.__bx; sin ellas no cambia)
   function pinHooks(P) {
@@ -1076,7 +1081,9 @@ const BX = (() => {
     //    con ella hasta que las masas no cambian (≤ 3 pasadas)
     let bx = { t_ss: 8, t_ss_req: 8, t_flex: 0, delta: 12 + 6 + 8, mTop: 200, mSS: 200, mUH: 40, mCar: 150, t_c: 12, h_p: 6 }, S = null, R = null, frz = fz ? fz.frozen : null;
     if (fz) bx = fz.bx;
-    if (!frz) { R = TT_.compute(Object.assign({}, Pb, { __bx: bx })); S = size(Pb, R, null); frz = S.frozen; bx = S.bx; }
+    if (!frz) { R = TT_.compute(Object.assign({}, Pb, { __bx: bx })); S = size(Pb, R, null); frz = S.frozen; bx = S.bx;
+      // Rev. N (mandante 11-12-2026): agujeros Ø bx_d_ag en los MISMOS centros de la selección automática (44 pastillas ya fabricadas Ø180,5); misma interferencia y saliente
+      if (P.bx_d_ag > 0 && Math.abs(P.bx_d_ag - frz.d) > 1e-9) frz = Object.assign({}, frz, { d_lay: frz.d_lay || frz.d, d: P.bx_d_ag }); }
     for (let it = 0; it < 3; it++) {
       R = TT_.compute(Object.assign({}, Pb, { __bx: bx }));
       S = size(Pb, R, frz);
@@ -1132,7 +1139,7 @@ const BX = (() => {
     const Lof = (b) => { const tb = b.anillo ? P.t_pr : P.t_bot; if (b.anillo) { const hdT = tb - 3, huT = hdT - 2 * pT; const Ls = ISO10642_L.filter((x) => x - (g.tss - rec) >= 1.25 * dT - 1e-9 && x - (g.tss - rec) + 2 <= huT + 1e-9); return { L: Ls.length ? Ls[Ls.length - 1] : null, ciego: true, prof: hdT, util: huT, tb }; }
       const L0 = ISO10642_L.find((x) => x - (g.tss - rec) >= tb - 1e-9) || null; return { L: L0, ciego: false, prof: tb, util: tb, tb }; };
     const bolts = BL.lista.map((b) => { const l = Lof(b); return { x: b.x, y: b.y, r: b.r, ang: b.a, anillo: b.anillo, L: l.L, ciego: l.ciego, prof: l.prof, rosca_util: l.util, t_pieza: l.tb, le: l.L != null ? Math.min(l.L - (g.tss - rec), l.tb) : NaN, VT: b.VT, Vth: b.Vth, V: b.V }; });
-    const fz = { t_c: g.tc, d: g.d, s: g.s, lig: g.lig, h_p: g.hp, t_ss: g.tss, sb: g.sb, sp: g.PL ? g.PL.sc : null, i: g.delta, nw: g.nw, pat: g.pat, drops: g.drops || null };
+    const fz = { t_c: g.tc, d: g.d, s: g.s, lig: g.lig, h_p: g.hp, t_ss: g.tss, sb: g.sb, sp: g.PL ? g.PL.sc : null, i: g.delta, nw: g.nw, pat: g.pat, drops: g.drops || null, d_lay: g.d_lay || null };
     const iPV = e.iPV;
     return {
       version: 1, material: M.nombre, frozen: fz, bx: S.bx,

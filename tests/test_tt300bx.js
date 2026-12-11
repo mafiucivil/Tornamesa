@@ -189,8 +189,8 @@ test("BX: rev. 9 (250 t, 540/480 bar, todas las planchas A572 Gr. 50 y de 22 mm,
   // Fy del pasador más blando: tapas 0,977·540/680·345/325 = 0,824)
   [[/^Tapas del cajón E: desgarro por corte hacia las paredes/, 0.794], [/^Tapas del cajón E \(orejas del pasador\): aplastamiento/, 0.824], [/^Alarma bajo el alivio/, 0.988],
    [/^Aplastamiento en el agujero del anillo$/, 0.715], [/bisel dentro del anillo/, 0.765], [/^Flexión \(biapoyado entre anillos/, 0.628]   /* rev. 9c: c = alto del bloque-uña pv_hu = 140 (gancho c_pv_hu; antes dog_h = 110 del modo guiado: 0,707) */, [/^Pasador vertical E: flexión/, 0.961],
-   [/^Soporte del ojal E: flexión de las paredes/, 0.631], [/^Soporte del ojal E: CJP paredes–base/, 0.631], [/^BX · Portador: corte por torsión/, 0.486], [/^BX · Portador: ligamento junto/, 0.415],
-   [/^BX · Pastillas: presión más sobrepresión por falta de planitud/, 0.835], [/^BX · Pastillas: valor PV en la pastilla más exigida/, 0.763],
+   [/^Soporte del ojal E: flexión de las paredes/, 0.631], [/^Soporte del ojal E: CJP paredes–base/, 0.631], [/^BX · Portador: corte por torsión/, 0.455]   /* rev. N: agujeros Ø180 (rev. M Ø184: 0,486) */, [/^BX · Portador: ligamento junto/, 0.415],
+   [/^BX · Pastillas: presión más sobrepresión por falta de planitud/, 0.872], [/^BX · Pastillas: valor PV en la pastilla más exigida/, 0.797]   /* rev. N: Ø180 (rev. M Ø184: 0,835 / 0,763) */,
    [/^Plancha base bajo el soporte del ojal E: atiesador tangencial 22/, 0.325]   /* rev. L: refuerzo 40 (rev. 9 con 45: 0,383) */, [/^Asiento del pivote con momento/, 0.692]].forEach(([re, v]) => {
     const c = by(re); assert.ok(c, String(re)); near(c.fu, v, 0.006, c.name.slice(0, 60)); });
   assert.equal(A0.checks.filter((c) => c.st === "fail").length, 0, "sin fallas");
@@ -627,8 +627,11 @@ test("Revisión del juego de planos BX (README_BX §13.8): una letra por emisió
   const RL = RV.find((r) => r.letra === "L");
   assert.deepEqual([RL.letra, RL.fecha, RL.rev_calculo], ["L", "02-12-2026", "9k"], "emisión L: refuerzo de esquina de 40 mm (sin stock de 45, mandante 02-12-2026)");
   assert.match(RL.descripcion, /550 × 550 × 40/); assert.match(RL.descripcion, /BAS-047/); assert.match(RL.descripcion, /eje E sin cambio/);
-  assert.deepEqual([L.letra, L.fecha, L.rev_calculo], ["M", "03-12-2026", "9l"], "emisión M: pastillas de UHMW sin tornillo (mandante 03-12-2026)");
-  assert.match(L.descripcion, /sin tornillo/); assert.match(L.descripcion, /cautivas/);
+  const RM = RV.find((r) => r.letra === "M");
+  assert.deepEqual([RM.letra, RM.fecha, RM.rev_calculo], ["M", "03-12-2026", "9l"], "emisión M: pastillas de UHMW sin tornillo (mandante 03-12-2026)");
+  assert.match(RM.descripcion, /sin tornillo/); assert.match(RM.descripcion, /cautivas/);
+  assert.deepEqual([L.letra, L.fecha, L.rev_calculo], ["N", "11-12-2026", "9m"], "emisión N: portador con 44 agujeros Ø180 en los mismos centros (mandante 11-12-2026)");
+  assert.match(L.descripcion, /44 agujeros Ø180/); assert.match(L.descripcion, /mismos centros/); assert.match(L.descripcion, /180,5/);
   const X = BX.exportBX(P0, A0);
   assert.equal(X.rev_planos, L.letra); assert.deepEqual(X.revisiones, RV.map((r) => Object.assign({}, r)));
   // el generador (cad/) no lleva letras fijas: la letra sale de geom.REV (TT300-C: «C») o de bx.revisiones (geom.set_rev) en el juego BX
@@ -644,4 +647,14 @@ test("Revisión del juego de planos BX (README_BX §13.8): una letra por emisió
   assert.match(gen, /set_rev\(revisiones_bx\(D\)\[-1\]\["letra"\]\)/, "generar_paquete.py fija la letra BX desde bx.revisiones");
   assert.match(gen, /CTL\["revision"\] = controles\.revision\(ctx, hojas, out\)/, "control «revision» del juego BX");
   assert.match(ctl, /def revision\(ctx, hojas, out\)/);
+});
+
+test("BX rev. N: portador con 44 agujeros Ø180 en los mismos centros de la selección (pastillas ya fabricadas Ø180,5; mandante 11-12-2026)", () => {
+  assert.equal(P0.bx_d_ag, 180);
+  const U = G0.pastillas, Gm = BX.design(Object.assign({}, P0, { bx_d_ag: 0 })), Um = Gm.pastillas;
+  assert.equal(U.n, 44); assert.equal(Um.n, 44); assert.equal(U.d, 180); near(U.d_torneado, 180.5, 1e-9, "Ø de corte 180,5");
+  assert.equal(Um.d, 184); near(U.interferencia, 0.5, 1e-12, "interferencia"); near(U.h_p, 8, 1e-12, "saliente");
+  U.lista.forEach((q, i) => { near(q.centro_agujero[0], Um.lista[i].centro_agujero[0], 1e-9, "x " + i); near(q.centro_agujero[1], Um.lista[i].centro_agujero[1], 1e-9, "y " + i); });
+  assert.equal(G0.portador.t, Gm.portador.t); assert.equal(G0.portador.R_int, Gm.portador.R_int); assert.equal(G0.portador.R_ext, Gm.portador.R_ext);
+  A0.checks.filter((c) => c.bx && /Portador|Pastillas/.test(c.name) && (c.kind === "fu" || c.kind === "geo")).forEach((c) => assert.ok(c.fu <= 1 + 1e-9, "rev. N: " + c.name + " FU " + c.fu));
 });
