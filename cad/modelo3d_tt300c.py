@@ -266,8 +266,11 @@ VAR_CODIGOS = {
     # pasador E: el extremo inferior queda sobre la cara del refuerzo de esquina (núcleo d537dda: largo 126 en BASE, 132 en A, AF2, B y C);
     # las clases L 122 y L 127 (inserto de esquina, núcleo f2dc2b5) quedan ANULADAS; L 132 es la geometría de la clase -3 anterior
     "pasador_E": [(("BASE-anulado",), "ANULADO: L 122 (inserto)", 1), (("AF2-anulado",), "ANULADO: L 127 (inserto)", 1), (("A", "AF2", "B", "C1", "C2", "C3", "BX"), "L 132", 1),
-                  (("BASE", "W"), "L 126", 1), (("BX-L",), "largo BX con lámina soldada (refuerzo 45)", 1)],
-    "pasador_Q": [(("BASE", "W"), "largo base", 1), (("A", "C1", "C2", "C3"), "largo A/C", 1), (("AF2",), "largo AF2", 1), (("B",), "largo B", 1), (("BX",), "largo BX", 1), (("BX-L",), "largo BX con lámina soldada", 1), (("BX-L9",), "BX rev. 9: extremo rebajado Ø70 k6 para el buje del seguidor (ACC-046)", 1)],
+                  (("BASE", "W"), "L 126", 1), (("BX-L",), "largo BX con lámina soldada (refuerzo 45)", 1),
+                  # TT300-BX rev. O (cálculo 9n, mandante 18-12-2026): pasador nuevo con cabeza maciza Ø95 × 12 recortada y rebaje de la grasera
+                  (("BX-LO",), "BX rev. O: cabeza maciza Ø95 × 12 recortada, rebaje Ø22 de la grasera", 1)],
+    "pasador_Q": [(("BASE", "W"), "largo base", 1), (("A", "C1", "C2", "C3"), "largo A/C", 1), (("AF2",), "largo AF2", 1), (("B",), "largo B", 1), (("BX",), "largo BX", 1), (("BX-L",), "largo BX con lámina soldada", 1), (("BX-L9",), "BX rev. 9: extremo rebajado Ø70 k6 para el buje del seguidor (ACC-046)", 1),
+                  (("BX-LO",), "BX rev. O: cabeza maciza Ø115 × 12 recortada, rebaje Ø22 de la grasera, extremo rebajado Ø70 k6", 1)],
     "leva_pata": [(("BASE-G", "W-G"), "alto base", 1), (("A-G", "C1-G", "C2-G", "C3-G"), "alto A/C", 1), (("AF2-G",), "alto AF2", 1), (("B-G",), "alto B", 1)],
 }
 # refuerzo cuadrado soldado sobre la base (núcleo d537dda; reemplaza al inserto de esquina BAS-018…023, ANULADOS): número de pieza por espesor t_d
@@ -311,6 +314,8 @@ def variante_de(g, key=None):
     if key in ("mesa_plancha_sup", "mesa_plancha_inf") and getattr(g, "mesa_entera", False):
         return "BX-LE"                   # TT300-BX rev. 7c: plancha entera por nivel (clase propia, VAR_MESA_ENTERA)
     if g.opt == 4 and g.bx and int((g.bx.get("disco") or {}).get("modo") or 0) == 1:
+        if key in ("pasador_E", "pasador_Q") and g.bx.get("retencion_pasadores"):
+            return "BX-LO"               # TT300-BX rev. O: pasadores con cabeza maciza recortada (retención lateral)
         if key == "pasador_Q" and g.bx.get("buje_Q"):
             return "BX-L9"               # TT300-BX rev. 9: pasador Q rebajado para el buje del seguidor (rev. 9b: la placa-guía vuelve a la curva de la rev. 8, clase BX-L)
         return "BX-L"                    # TT300-BX con lámina soldada (bx_disc_modo = 1): clases propias en VAR_CODIGOS / VAR_REFUERZO

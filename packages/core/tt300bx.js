@@ -44,6 +44,7 @@ const BX = (() => {
     Object.freeze({ letra: "L", fecha: "02-12-2026", rev_calculo: "9k", descripcion: "Refuerzo de esquina de 40 mm (sin stock de 45; mandante 02-12-2026): 550 × 550 × 40, BAS-047 (BAS-045 anulado), 5 tapones Ø48; paredes y muñones del soporte E +5 mm (eje E sin cambio); FEA de la base repetida con 40" }),
     Object.freeze({ letra: "M", fecha: "03-12-2026", rev_calculo: "9l", descripcion: "Pastillas de UHMW sin tornillo (mandante 03-12-2026): a presión en el agujero del portador y cautivas entre la base y la mesa; se eliminan los 44 tornillos ISO 10642 M12 y las roscas ciegas de la base" }),
     Object.freeze({ letra: "N", fecha: "11-12-2026", rev_calculo: "9m", descripcion: "Portador con 44 agujeros Ø180 (antes Ø184) en los mismos centros, para las pastillas ya fabricadas Ø180,5 × 30 (mandante 11-12-2026); interferencia 0,5 y saliente 8 sin cambio" }),
+    Object.freeze({ letra: "O", fecha: "18-12-2026", rev_calculo: "9n", descripcion: "Pasadores E y Q con cabeza maciza Ø95/Ø115 × 12 recortada, placa de retención lateral con 2 × M12 y grasera M10×1 en el eje (mandante 18-12-2026)" }),
   ]);
   const REV_PLANOS = REVISIONES_PLANOS[REVISIONES_PLANOS.length - 1].letra;
 
@@ -131,6 +132,20 @@ const BX = (() => {
     ["bx_buje_capa", "Buje del seguidor: capa templada efectiva (42CrMo4+QT templado por inducción 55–60 HRC, EN 10328)", "mm", 4, 2, 6, 0.5],
     ["bx_p_arr", "Retorno: presión mínima de arranque en la cámara anular (sellos de PTFE: ≈ 5–10 bar de catálogo; ISO 10100 la mide en la recepción); valor conservador de la verificación de la fuerza de retracción (rev. 9b)", "bar", 20, 5, 60, 1],
     ["bx_mu_ss", "Seguidor sobre el canto: μ de límite inferior acero templado–acero bonificado engrasado (se evalúa junto con el μ_A,d inox–inox del núcleo; cada fila usa el conservador)", "–", 0.1, 0.05, 0.2, 0.01],
+    // Rev. O (cálculo 9n, decisión del mandante 18-12-2026): retención de los pasadores E (26) y Q (45) con cabeza maciza integral recortada y placa lateral apernada; grasera en el eje
+    ["bx_ret", "Pasadores E y Q: retención con cabeza maciza de una pieza (recortada en línea recta) y placa de retención lateral apernada con 2 × M12 (rev. O; 0 = sin retención detallada, como hasta la rev. N)", "–", 1, 0, 1, 1],
+    ["bx_ret_DE", "Retención: Ø de la cabeza del pasador E (mandante 18-12-2026: 95)", "mm", 95, 80, 140, 1],
+    ["bx_ret_DQ", "Retención: Ø de la cabeza del pasador Q (mandante 18-12-2026: 115)", "mm", 115, 100, 160, 1],
+    ["bx_ret_t", "Retención: espesor de la cabeza y de la placa de retención (mandante: 12)", "mm", 12, 8, 25, 1],
+    ["bx_ret_A", "Retención: A = lo que la placa entra sobre la cara superior del pasador (recorte de la cabeza a A dentro del Ø del pasador; mandante: 15)", "mm", 15, 5, 30, 1],
+    ["bx_ret_W", "Retención: ancho de la placa de retención (perpendicular al recorte; con 50 el perno M12 queda a 15 del canto exterior)", "mm", 50, 30, 80, 1],
+    ["bx_ret_LE", "Retención: largo de la placa del pasador E", "mm", 100, 60, 160, 1],
+    ["bx_ret_LQ", "Retención: largo de la placa del pasador Q", "mm", 110, 60, 160, 1],
+    ["bx_ret_sE", "Retención: distancia entre los 2 pernos M12 de la placa del pasador E", "mm", 64, 30, 130, 1],
+    ["bx_ret_sQ", "Retención: distancia entre los 2 pernos M12 de la placa del pasador Q", "mm", 80, 30, 130, 1],
+    ["bx_ret_mu", "Retención: μ de la articulación engrasada para el par que intenta girar el pasador (criterio del proyecto)", "–", 0.10, 0.05, 0.3, 0.01],
+    ["bx_ret_kax", "Retención: fuerza axial de diseño del pasador como fracción de la fuerza a calado (desnivel ±1 mm, roce de la rótula; criterio del proyecto)", "–", 0.02, 0.005, 0.1, 0.005],
+    ["bx_ret_hnip", "Retención: altura de la grasera DIN 71412 M10×1 recta sobre su asiento (catálogo; confirmar con el proveedor)", "mm", 14, 8, 25, 0.5],
   ] };
   const PARAM_GROUPS = TT_.PARAM_GROUPS.concat([BX_GROUP]);   // + CYL_GROUP (más abajo)
   // Rev. 5 (decisión del mandante 18-11-2026): acero ASTM A36 (Fy 250, Fu 400) en TODAS las planchas estructurales (mesa, base y su refuerzo y atiesadores,
@@ -2026,13 +2041,90 @@ const BX = (() => {
   }
   function hzFU(P, N, CP, B, concave) { const o = CP.onPath(CP.guia.primer_contacto.L), Rc = o.s.tipo === "arco" ? (o.s.sentido === "horario" ? o.s.radio - B.rf : -(o.s.radio + B.rf)) : Infinity, Es = P.E / (2 * (1 - P.nu ** 2)), Reff = 1 / (1 / B.rf + (isFinite(Rc) ? 1 / Rc : 0)); return Math.sqrt(N / B.lc * Es / (Math.PI * Reff)) / (1.67 * P.Fy_camP); }
 
+  // Rev. O (cálculo 9n, decisión del mandante 18-12-2026; README_BX §13.19): retención de los pasadores E (ítem 26) y Q (ítem 45). Pasadores NUEVOS con
+  // cabeza maciza de una pieza (torneados de barra) que apoya sobre la tapa superior del soporte E / el brazo superior de la horquilla del bloque-uña;
+  // la cabeza se recorta en línea recta a A dentro del Ø del pasador y la placa de retención (plancha 12, plasma) apoya en la tapa/horquilla contra el
+  // recorte (no gira) y entra A sobre la cara superior del pasador (no sube); 2 × M12 8.8 roscados en la tapa/horquilla. Grasera DIN 71412 M10×1 en el
+  // eje, en un rebaje Ø22 solo para el dado; conductos Ø6 axial y radial al plano medio del ojal.
+  const REG_RET = "Decisión del mandante 18-12-2026 (rev. O): retención de los pasadores E y Q; docs/bx/README_BX.md §13.19";
+  const retOn = (P) => P.bx_ret > 0.5 && TT_.driveMode(P) === 2;
+  function retencionOf(P, R) {
+    if (!retOn(P) || !R || !R.Fstall) return null;
+    const t = P.bx_ret_t, A = P.bx_ret_A, W = P.bx_ret_W, db = 12, dh = 13, dtap = 10.2, e_out = 15, Fs = R.Fstall * 1e3, sg = R.sup || {}, bi = sg.bi || 108, bu = P.pv_bu || 90;
+    const one = (k, d, D, L, s, dirTxt) => {
+      const c = d / 2 - A, h = Math.sqrt((D / 2) ** 2 - c ** 2), xb = c + W - e_out, rb = Math.hypot(xb, s / 2);
+      return { pieza: k, d, D, t, A, c, cuerda_cabeza: 2 * h, recorte_desde_borde: D / 2 - c, placa: { W, L, t, e_out, s, agujero: dh, x_pernos: xb, direccion: dirTxt },
+        r_perno: rb, ligamento: rb - d / 2 - dtap / 2, rebaje: { d: 22, prof: 16 }, grasera: { designacion: "DIN 71412 M10×1 recta (tipo A), SW11", rosca: "M10×1, prof. útil 12", h_sobre_asiento: P.bx_ret_hnip },
+        conductos: { axial: 6, radial: 6, radial_sobre_plano_medio: 18 } };
+    };
+    const E = one("E", P.pv_dE, P.bx_ret_DE, P.bx_ret_LE, P.bx_ret_sE, "hacia la esquina de la base (diagonal del soporte E, lado opuesto al barrido del cilindro)");
+    const Q = one("Q", P.pv_dq, P.bx_ret_DQ, P.bx_ret_LQ, P.bx_ret_sQ, "hacia el cuerpo del bloque-uña (marco local −y)");
+    // pernos de la placa E en el marco local del soporte (diagonal +X/−Y): deben caer en la tapa (|X|, |Y| ≤ b_i − 8); placa Q: cuerpo del bloque y ∈ [−b_u, 0]
+    const u = Math.SQRT1_2;
+    E.pernos_local = [[E.placa.x_pernos * u + E.placa.s / 2 * u, -E.placa.x_pernos * u + E.placa.s / 2 * u], [E.placa.x_pernos * u - E.placa.s / 2 * u, -E.placa.x_pernos * u - E.placa.s / 2 * u]];
+    E.margen_material = bi - 8 - Math.max(...E.pernos_local.map((q) => Math.max(Math.abs(q[0]), Math.abs(q[1]))));
+    Q.pernos_local = [[-Q.placa.s / 2, -Q.placa.x_pernos], [Q.placa.s / 2, -Q.placa.x_pernos]];
+    Q.margen_material = (bu - Q.placa.x_pernos) - dtap / 2 - 8;
+    [E, Q].forEach((o) => {
+      o.T = P.bx_ret_mu * Fs * o.d / 2;                      // N·mm: par de roce de la articulación engrasada a calado
+      o.N = 2 * o.T / o.cuerda_cabeza;                        // contacto en el extremo del recorte: brazo h/2 (conservador)
+      o.Fax = P.bx_ret_kax * Fs;
+    });
+    return { E, Q, Fs, db, dh, dtap, Ab: Math.PI / 4 * db ** 2, As: 84.3 };
+  }
+  function retRows(P, R, checks) {
+    const out = [], G = retencionOf(P, R); if (!G) return out;
+    const Nd = P.Nd, Fub = 800, Fy = P.Fy, Fu = P.Fu, FyE = P.Fy_pp, FyQ = P.bx_Fy_pQ > 0 ? P.bx_Fy_pQ : P.Fy_pp, nm = (x) => nf(x, 1);
+    const at = (re) => checks.find((q) => q.grp === "Articulaciones" && re.test(q.name)), anchor = at(/^Pasador vertical E: corte doble/) || at(/^Pasador Q: corte doble/) || checks[checks.length - 1];
+    const vnv = 0.45 * Fub * G.Ab / 2.00, vnt = 0.75 * Fub * G.Ab / 2.00;   // AISC 360-22 §J3.6, Tabla J3.2 (8.8 análogo a A325, rosca en el plano: Fnv = 0,450Fu; Fnt = 0,75Fu), Ω = 2,00
+    const A_ = [];
+    A_.push({ kind: "info", name: "BX · Retención de los pasadores E (26) y Q (45): pasadores nuevos con cabeza maciza de una pieza Ø" + G.E.D + "/Ø" + G.Q.D + " × " + P.bx_ret_t + ", recortada a A = " + P.bx_ret_A + " dentro del pasador; placa de retención " + P.bx_ret_W + " × " + P.bx_ret_LE + "/" + P.bx_ret_LQ + " × " + P.bx_ret_t + " con 2 × M12 8.8; grasera DIN 71412 M10×1 en el eje", formula: "La cabeza apoya sobre la tapa superior del soporte E / el brazo superior de la horquilla (no cae); la placa apoya contra el recorte (no gira) y entra A sobre la cara superior del pasador (no sube). Sustituye la «placa y tornillo de retención (PROPUESTA)» del núcleo", dem: 0, unit: "–" });
+    [["E", G.E, FyE, "la tapa superior del soporte E (t " + P.pv_tl + ")", P.pv_tl], ["Q", G.Q, FyQ, "el brazo superior de la horquilla del bloque-uña (t " + nm((R.blk && R.blk.tq) || 43) + ")", (R.blk && R.blk.tq) || 43]].forEach(([k, o, FyP, sop, tsop]) => {
+      const pre = "BX · Retención del pasador " + k + ": ";
+      A_.push({ name: pre + "par de roce que intenta girar el pasador, tomado por el recorte de la cabeza contra la placa y por los 2 pernos M12 al corte", formula: "T = μ·F_calado·d/2 = " + nf(P.bx_ret_mu, 2) + " × " + nm(G.Fs / 1e3) + " kN × " + o.d / 2 + " = " + nf(o.T / 1e6, 2) + " kN·m; N = 2T/c_r (contacto en el extremo del recorte, c_r = cuerda = " + nm(o.cuerda_cabeza) + " mm) = " + nm(o.N / 1e3) + " kN; V = N/2 por perno ≤ F_nv·A_b/Ω (F_nv = 0,450·F_u,b = 360 MPa, Ω = 2,00)", dem: o.N / 2 / 1e3, cap: vnv / 1e3, unit: "kN", ref: "AISC 360-22 §J3.6, Tabla J3.2 (8.8 ≈ A325, rosca incluida en el plano de corte); " + REG_RET });
+      A_.push({ name: pre + "aplastamiento de la placa en el agujero del perno hacia el canto exterior", formula: "R_n = 1,2·l_c·t·F_u ≤ 2,4·d·t·F_u, l_c = " + o.placa.e_out + " − " + G.dh / 2 + " = " + nm(o.placa.e_out - G.dh / 2) + " mm; R_n/Ω (Ω = 2,00) frente a V = N/2", dem: o.N / 2 / 1e3, cap: Math.min(1.2 * (o.placa.e_out - G.dh / 2) * o.t * Fu, 2.4 * G.db * o.t * Fu) / 2.0 / 1e3, unit: "kN", ref: "AISC 360-22 §J3.10 (Ec. J3-6a); " + REG_RET });
+      A_.push({ name: pre + "aplastamiento del canto de la placa contra el recorte de la cabeza (contacto en A = " + o.A + " mm)", formula: "σ = N/(t·A) ≤ 1,8·F_y/Ω (superficies en contacto, Ω = 2,00); F_y = mín(placa " + Fy + ", pasador " + FyP + ")", dem: o.N / (o.t * o.A), cap: 1.8 * Math.min(Fy, FyP) / 2.0, unit: "MPa", ref: "AISC 360-22 §J7 (Ec. J7-1); " + REG_RET });
+      const arm = o.placa.W - o.placa.e_out - o.A / 2, Sp = o.placa.L * o.t ** 2 / 6;
+      A_.push({ name: pre + "flexión de la placa con la fuerza axial del pasador (entra A = " + o.A + " sobre la cara del pasador)", formula: "F_ax = k·F_calado = " + nf(P.bx_ret_kax, 3) + " × " + nm(G.Fs / 1e3) + " = " + nm(o.Fax / 1e3) + " kN en el centro de la franja A; M = F_ax·" + nm(arm) + " mm (hasta la línea de pernos); σ = M/(L·t²/6) ≤ 1,25·F_y/N_d", dem: o.Fax * arm / Sp, cap: 1.25 * Fy / Nd, unit: "MPa", ref: "ASME BTH-1-2020 §3-2.3.4 (barra rectangular, eje menor); " + REG_RET });
+      const Tb = o.Fax * (o.placa.W - o.A / 2) / o.placa.e_out / 2;
+      A_.push({ name: pre + "tracción en los pernos M12 con el efecto palanca de la placa (pivote en el canto exterior)", formula: "T = F_ax·(W − A/2)/e/2 = " + nm(o.Fax / 1e3) + " × " + nm(o.placa.W - o.A / 2) + "/" + o.placa.e_out + "/2 = " + nm(Tb / 1e3) + " kN ≤ F_nt·A_b/Ω (F_nt = 0,75·F_u,b = 600 MPa, Ω = 2,00)", dem: Tb / 1e3, cap: vnt / 1e3, unit: "kN", ref: "AISC 360-22 §J3.6, Tabla J3.2; " + REG_RET });
+      A_.push({ name: pre + "corte de la cabeza en el perímetro del pasador con F_ax (no cae / no sube)", formula: "τ = F_ax/(π·d·t) ≤ F_y/(N_d·√3)", dem: o.Fax / (Math.PI * o.d * o.t), cap: FyP / (Nd * Math.sqrt(3)), unit: "MPa", ref: "ASME BTH-1-2020 §3-2.3.6; " + REG_RET });
+      A_.push({ kind: "geo", name: pre + "pernos M12 en material " + sop.replace(/^el /, "del ").replace(/^la /, "de la ") + " (margen al borde ≥ 8 mm)", formula: k === "E" ? "agujeros roscados en el marco local del soporte (placa orientada " + o.placa.direccion + "): máx(|X|, |Y|) + 8 ≤ b_i = " + nm(R.sup ? R.sup.bi : 108) : "placa hacia el cuerpo del bloque-uña: agujeros a " + nm(o.placa.x_pernos) + " mm del eje de Q, cuerpo hasta y = −" + P.pv_bu + "; margen = b_u − x − Ø10,2/2 − 8", dem: 0, cap: o.margen_material, fu: o.margen_material >= 0 ? 0 : Infinity, unit: "mm", ref: "Geometría; " + REG_RET });
+      A_.push({ kind: "geo", name: pre + "pared entre el agujero roscado M12 y el agujero del pasador", formula: "r_perno − d/2 − Ø10,2/2 = " + nm(o.r_perno) + " − " + o.d / 2 + " − 5,1 ≥ 8 mm", dem: 8, cap: o.ligamento, unit: "mm", ref: "Criterio del proyecto; " + REG_RET });
+      A_.push({ kind: "geo", name: pre + "rosca M12 en " + sop + ": profundidad útil ≥ 1,5·d", formula: "1,5 × 12 = 18 ≤ " + (k === "E" ? "t_tapa = " + tsop + " (pasante)" : "taladro ciego en t = " + nm(tsop) + " (prof. 24, rosca útil 20)"), dem: 18, cap: k === "E" ? tsop : 20, unit: "mm", ref: "VDI 2230-1:2015 (orientación para acero); " + REG_RET });
+      A_.push({ kind: "geo", name: pre + "grasera DIN 71412 M10×1 dentro del rebaje Ø22 × 16 (no sobresale de la cabeza)", formula: "h sobre el asiento = " + nm(o.grasera.h_sobre_asiento) + " ≤ prof. del rebaje 16 (dado SW11 en Ø22)", dem: o.grasera.h_sobre_asiento, cap: 16, unit: "mm", ref: "DIN 71412 (catálogo); " + REG_RET });
+    });
+    // sección neta del pasador con los conductos de la grasera: el radial Ø6 va a z_r = 18 mm sobre el plano medio del ojal (hacia la cabeza), donde el
+    // momento de la carga repartida en el ancho b del ojal es M(x) = F/2·(L₁ − x) − (F/b)·(b/2 − x)²/2, L₁ = b/2 + g + t/2 (M máx. en x = 0)
+    const red = (d) => { const S = Math.PI * d ** 3 / 32, Sn = S - 6 * d ** 2 / 6 - Math.PI * 6 ** 4 / 64 / (d / 2); return S / Sn; };
+    const xr = 18, mx = (t_) => { const b = P.b_eye, L1 = b / 2 + P.g_ch + t_ / 2; return (L1 - xr - (b / 2 - xr) ** 2 / b) / (L1 - b / 4); };
+    const tq = (R.blk && R.blk.tq) || 43;
+    [[at(/^Pasador vertical E: flexión/), red(P.pv_dE), mx(P.pv_tl), "E"], [checks.find((q) => /^BX · Pasador Q: flexión \(horquilla/.test(q.name)) || at(/^Pasador Q: flexión/), red(P.pv_dq), mx(tq), "Q"]].forEach(([c, f, fm_, k]) => {
+      if (!c || !isFinite(c.dem)) return;
+      out.push({ after: c, row: { kind: "fu", grp: "Articulaciones", sys: "est", bx: true, name: "BX · Pasador " + k + ": flexión en la sección del conducto radial Ø6 de la grasera (a " + xr + " mm sobre el plano medio del ojal, hacia la cabeza) con el axial Ø6 (rev. O)", formula: "σ = M(x)/S_neta; S/S_neta = " + nf(f, 3) + " (S_neta = πd³/32 − d_h·d²/6 − I_axial/(d/2)); M(x)/M(0) = " + nf(fm_, 3) + " (carga del ojal repartida en b = " + P.b_eye + "; la parte de la reacción de la leva baja aún más hacia la cabeza: conservador) sobre la fila «" + c.name.replace(/^BX · /, "").slice(0, 60) + "…»", dem: c.dem * f * fm_, cap: c.cap, unit: c.unit, ref: (c.ref || "") + "; Pilkey, Peterson's SCF (sección neta con agujero transversal); " + REG_RET } });
+      out.push({ after: c, row: { kind: "info", grp: "Articulaciones", sys: "est", bx: true, name: "BX · Pasador " + k + ": el conducto radial NO va en el plano medio del ojal (rev. O)", formula: "en x = 0 la sección neta daría σ = " + nf(c.dem * f, 1) + " MPa (FU " + nf(c.dem * f / c.cap, 3) + "): por eso el radial Ø6 sale a " + xr + " mm del plano medio, dentro del ancho del ojal (b/2 = " + P.b_eye / 2 + ")", dem: 0, unit: "–", ref: REG_RET } });
+    });
+    out.push(...A_.map((r) => ({ after: anchor, row: Object.assign({ kind: "fu", grp: "Articulaciones", sys: "est", bx: true, unit: "", ref: REG_RET }, r) })));
+    // la fila del núcleo «placa y tornillo de retención (PROPUESTA)» no existe como fila: se indica en el bloque bx.retencion_pasadores
+    return out;
+  }
+  function retencionExport(P, R) {
+    const G = retencionOf(P, R); if (!G) return null;
+    const mat = astm(P.Fy, P.Fu) + " (plancha " + P.bx_ret_t + ", corte por plasma)";
+    const pin = (o, k) => ({ d: o.d, cabeza: { D: o.D, t: o.t, recorte: { A: o.A, distancia_eje: o.c, desde_borde: o.recorte_desde_borde, cuerda: o.cuerda_cabeza } }, rebaje_grasera: o.rebaje, grasera: o.grasera, conductos: o.conductos,
+      placa: Object.assign({}, o.placa, { material: mat, pernos: "2 × ISO 4017 M12 × 30 8.8 (zincado laminar) con fijador anaeróbico de resistencia media; agujeros Ø13", pernos_local: o.pernos_local }),
+      ligamento: o.ligamento, margen_material: o.margen_material, T_kNm: o.T / 1e6, N_kN: o.N / 1e3, F_ax_kN: o.Fax / 1e3, fabricacion: "pasador NUEVO de una pieza torneado de barra Ø" + (o.D + 5) + " (" + (k === "E" ? "S355J2+N, Fy ≥ " + P.Fy_pp : "S355J2+N, Fy ≥ " + P.bx_Fy_pQ) + "); cabeza maciza; recorte recto fresado; rebaje Ø22 × 16, rosca M10×1 y conductos Ø6 taladrados" });
+    return { E: pin(G.E, "E"), Q: pin(G.Q, "Q"), mu: P.bx_ret_mu, k_ax: P.bx_ret_kax, F_calado_kN: G.Fs / 1e3, referencia: REG_RET,
+      nota: "Pasadores nuevos (cabeza maciza de una pieza): reemplazan a los pasadores lisos ya fabricados; la cabeza apoya en la tapa superior / el brazo superior y el largo se define desde esa cara" };
+  }
+
   /* ---------------- API (análoga a TT) ---------------- */
   function analyze(P, opts) {
     if (!active(P)) return Object.assign({}, TT_.analyze(P, opts), { bx: null });
     const Dg = design(P.__th ? Object.assign({}, P.__th.P0, { __th: undefined }) : P), Pc = Object.assign({}, full(P), { __bx: Dg.bx });
     const A = TT_.analyze(Pc, opts);
     const rows = bxRows(Pc, A.R, Dg).map((c) => stOf(Pc, c));
-    const core = A.checks.map((c) => Object.assign({}, c)), cred = baseCredit(Pc, core).concat(ringRows(Pc, A.R, core), bujeRows(Pc, A.R, core), weldRows(Pc, A.R, core));   // copias: el análisis del núcleo puede estar en memoria
+    const core = A.checks.map((c) => Object.assign({}, c)), cred = baseCredit(Pc, core).concat(ringRows(Pc, A.R, core), bujeRows(Pc, A.R, core), weldRows(Pc, A.R, core), retRows(Pc, A.R, core));   // copias: el análisis del núcleo puede estar en memoria
     cred.forEach((o) => { const r = stOf(Pc, Object.assign({}, o.row, { fu: o.row.cap != null ? o.row.dem / o.row.cap : null })); core.splice(core.indexOf(o.after) + 1, 0, r); });
     if (cylOn(Pc)) core.forEach((c) => { if (c.grp === "Giro" && /^Vástago: flexocompresión/.test(c.name)) c.name = c.name.replace("DATO DEL PROVEEDOR", "dato confirmado por el mandante 19-11-2026"); });
     if (cylOn(Pc)) core.forEach((c) => { if (c.grp === "Giro" && /^Ojal comercial del vástago/.test(c.name)) { c.sustituida = true; c.name += " [sustituida en TT300-BX por las filas del grupo «Cilindro» (cilindro fabricado)]"; } });
@@ -2123,6 +2215,7 @@ const BX = (() => {
     o.capacidad_nominal_tf = P.W_tf; o.alivio_bar = P.p_relief; o.alarma_bar = P.p_alarm;   // rev. 9: 250 t, 540 / 480 bar (el nombre TT300-BX queda como designación del modelo)
     o.materiales = materialesOf(full(P));
     if (A && A.R) { const B = bujeOf(full(P), A.R); if (B) o.buje_Q = bujeExport(full(P), B); }
+    if (A && A.R) { const RT = retencionExport(full(P), A.R); if (RT) o.retencion_pasadores = RT; }   // rev. O
     o.revision = "TT300-BX rev. 9 (20-11-2026): carga de diseño " + P.W_tf + " t, alivio " + P.p_relief + " bar, alarma " + P.p_alarm + " bar; ejes sin tratamientos térmicos de proceso; buje templado reemplazable en el pasador Q. Rev. 7 (18-11-2026): todas las planchas en " + astm(P.Fy, P.Fu) + "; planchas de 22 mm (mesa, anillos, base, portador, cajón E, atiesador)" + (o.mesa.plancha_entera ? "; rev. 7c (19-11-2026): mesa con una plancha completa Ø" + P.D_top + " × " + P.t_top + " por nivel con los agujeros de los pasadores (sin anillos de pasadores)" : "");
     o.rev_planos = REV_PLANOS; o.revisiones = REVISIONES_PLANOS.map((r) => Object.assign({}, r));   // letra única del juego de planos BX (todas las láminas; README_BX §13.8)
     o.sistema = "planta x, y (mm) con O en el centro de la mesa; z desde la cara superior de la plancha base; CJP del disco sobre el eje x";
@@ -2130,6 +2223,6 @@ const BX = (() => {
     return o;
   }
 
-  return { _int: { layout, flow, sites, ctxOf, size, puckEval, cellOf, torsion, lamDesign, baseCredit, ringRows, bujeOf, bujeRows, weldRows, ranurasOf, cuboOf, soldMesaOf, pinHooks, BASE_FEA, mesaOf, meOn, meOk, cylGeo, cylRows, cylExport, cylOn }, PARAM_GROUPS, BX_GROUP, CYL_GROUP, REVISIONES_PLANOS, REV_PLANOS, CYL: { core: CYL_CORE, grupo: CYL_GRP }, A36, defaults, active, coreP, design, analyze, compute, masses, market, capacityByCyl, thermal, exportBX, patchDesign, materialesOf, cellPlate, huth, edgeForce, EcOf, matOf, fabricacion: (P) => (design(P) || {}).fabricacion, TT: TT_ };
+  return { _int: { layout, flow, sites, ctxOf, size, puckEval, cellOf, torsion, lamDesign, baseCredit, ringRows, bujeOf, bujeRows, weldRows, retencionOf, retRows, ranurasOf, cuboOf, soldMesaOf, pinHooks, BASE_FEA, mesaOf, meOn, meOk, cylGeo, cylRows, cylExport, cylOn }, PARAM_GROUPS, BX_GROUP, CYL_GROUP, REVISIONES_PLANOS, REV_PLANOS, CYL: { core: CYL_CORE, grupo: CYL_GRP }, A36, defaults, active, coreP, design, analyze, compute, masses, market, capacityByCyl, thermal, exportBX, patchDesign, materialesOf, cellPlate, huth, edgeForce, EcOf, matOf, fabricacion: (P) => (design(P) || {}).fabricacion, TT: TT_ };
 })();
 if (typeof module !== "undefined") module.exports = BX;

@@ -93,7 +93,9 @@ def sheet_cajon_piezas(ctx):
              f"Tapas: plancha {f(tap['lado'])} × {f(tap['lado'])} × {f(tap['t'])} recortada en nariz con el polígono del núcleo (tabla; holgura de diseño {fm(S['barrido']['holgura_diseno'], 0)} mm al cuerpo del cilindro, "
              f"mínima verificada {fm(S['barrido']['holgura_minima'], 1)} ≥ {fm(S['barrido']['holgura_exigida'], 0)} mm en {int(S['barrido']['n_estados'])} estados); corte CNC desde el JSON; agujero Ø{f(tap['agujero_E'])} {tap['ajuste']}.",
              f"Preparaciones de soldadura (biseles 45° de las CJP TC-U4b {', '.join(ids[:6])} y de la PJP TC-P4 de las tapas {', '.join(ids[6:])}): detalle y tabla de soldaduras de CON-007; la tapa superior va {fm(tap.get('rebaje_sup', 0), 0)} mm bajo el borde de las paredes.",
-             "Corte térmico con radio de rincón ≥ 5 mm en los quiebres interiores de la nariz; cantos libres sin rebabas."],
+             "Corte térmico con radio de rincón ≥ 5 mm en los quiebres interiores de la nariz; cantos libres sin rebabas."]
+            + ([f"Rev. O: la tapa SUPERIOR lleva 2 agujeros roscados M12 pasantes (taladro Ø10,2) para la placa de retención {ctx.code('placa_ret_E').replace(CODE + '-', '')} del pasador E, a {fm(acc3d.ret_de(g)['E']['placa']['s'], 0)} mm entre sí; "
+                "se taladran y roscan en el montaje con la placa como plantilla (placa contra el recorte de la cabeza del pasador, orientada hacia la esquina de la base; CON-010). La tapa inferior no los lleva."] if acc3d.ret_de(g) else []),
             gd=[("flat", "0,5", None, "Planitud de las caras de cada pieza"), ("perp", "0,5", "A", "Cantos extremos perpendiculares a la cara de la pared (A)")])
     p.build()
     return p.h
@@ -139,23 +141,34 @@ def sheet_cilindro_pv(ctx):
 def sheet_pasadores_pv(ctx):
     g, P = ctx.g, ctx.P
     F = g.FPV
-    loc1(ctx, "pasador_E", "pE_L", rot=0.0)
-    loc1(ctx, "pasador_Q", "pQ_L", rot=0.0)
     MB9, BQ9 = acc3d.bx_de(ctx.g)                       # TT300-BX rev. 9: S355J2+N sin tratamiento; pasador Q rebajado para el buje ACC-046
-    p = Pieza(ctx, ["pasador_E", "pasador_Q"], f"PASADORES E (Ø{f(F['pasador_E']['d'])}) Y Q (Ø{f(F['pasador_Q']['d'])}) DEL ACCIONAMIENTO PIVOTADO", fmt="auto")
+    RT9 = acc3d.ret_de(ctx.g)                           # TT300-BX rev. O: cabeza maciza recortada y grasera en el eje
+    if RT9:                                             # sólidos locales con el recorte hacia +y (la elevación frontal muestra la cabeza completa)
+        for nk_, nm_ in (("pE_L", "E"), ("pQ_L", "Q")):   # elevación: sólido de revolución (cabeza entera); planta: con el recorte
+            ctx.shapes[nk_] = cq.Compound.makeCompound(acc3d.pin_ret_local(ctx.g, nm_, recorte=False).vals())
+            ctx.shapes[nk_ + "P"] = cq.Compound.makeCompound(acc3d.pin_ret_local(ctx.g, nm_).vals())
+            ctx.mat[nk_] = ctx.mat[nk_ + "P"] = ctx.mat.get("pasador_" + nm_, "acero")
+    else:
+        loc1(ctx, "pasador_E", "pE_L", rot=0.0)
+        loc1(ctx, "pasador_Q", "pQ_L", rot=0.0)
+    p = Pieza(ctx, ["pasador_E", "pasador_Q"], f"PASADORES E (Ø{f(F['pasador_E']['d'])}) Y Q (Ø{f(F['pasador_Q']['d'])}) DEL ACCIONAMIENTO PIVOTADO" + (" CON CABEZA (RETENCIÓN Y GRASERA)" if RT9 else ""), fmt="auto")
     if MB9.get("pasador_E"):
         p.h.trat = "Ninguno (S355J2+N)"
     s = p.s
-    p.iso_keys = ["pE_L", "pQ_L"]
+    p.iso_keys = ["pE_LP", "pQ_LP"] if RT9 else ["pE_L", "pQ_L"]
     rows = []
     for i, (kk, kl, nm) in enumerate((("pasador_E", "pE_L", "E"), ("pasador_Q", "pQ_L", "Q"))):
         d = F[kk]["d"]
         bb = ctx.shapes[kl].BoundingBox()
         z0_, z1_ = bb.zmin, bb.zmax
         zq0_ = BQ9["rebaje_pasador"]["z"][0] if (BQ9 and nm == "Q") else F[kk]["z"][0]
-        rows.append([ctx.code(kk).replace(CODE + "-", ""), "Ojal trasero (cajón)" if nm == "E" else ("Vástago (bloque-uña); extremo rebajado Ø" + f(BQ9["d_int"]) + " k6 con el buje del seguidor" if BQ9 else "Vástago (bloque-uña); extremo inferior = seguidor"), f"Ø{f(d)} f8" + (f" / Ø{f(BQ9['d_int'])} k6" if (BQ9 and nm == "Q") else ""), fm(z1_ - z0_, 1), f"z {fm(zq0_, 0)}–{fm(F[kk]['z'][1], 0)}", str(ctx.m.get(kk).qty)])
+        if RT9:
+            zt_ = F["soporte_E"]["tapas"]["z_sup"][1] if nm == "E" else F[kk]["z"][1]
+            rows.append([ctx.code(kk).replace(CODE + "-", ""), ("Ojal trasero (cajón); cabeza Ø" + f(RT9["E"]["cabeza"]["D"]) + " sobre la tapa superior") if nm == "E" else ("Vástago (bloque-uña); cabeza Ø" + f(RT9["Q"]["cabeza"]["D"]) + " sobre el brazo superior; extremo Ø" + f(BQ9["d_int"]) + " k6 con el buje"), f"Ø{f(d)} f8" + (f" / Ø{f(BQ9['d_int'])} k6" if (BQ9 and nm == "Q") else ""), fm(z1_ - z0_, 1), f"z {fm(zq0_, 0)}–{fm(zt_ + RT9[nm]['cabeza']['t'], 0)}", str(ctx.m.get(kk).qty)])
+        else:
+          rows.append([ctx.code(kk).replace(CODE + "-", ""), "Ojal trasero (cajón)" if nm == "E" else ("Vástago (bloque-uña); extremo rebajado Ø" + f(BQ9["d_int"]) + " k6 con el buje del seguidor" if BQ9 else "Vástago (bloque-uña); extremo inferior = seguidor"), f"Ø{f(d)} f8" + (f" / Ø{f(BQ9['d_int'])} k6" if (BQ9 and nm == "Q") else ""), fm(z1_ - z0_, 1), f"z {fm(zq0_, 0)}–{fm(F[kk]['z'][1], 0)}", str(ctx.m.get(kk).qty)])
 
-        def el(V, p, z0_=z0_, z1_=z1_, d=d, nm=nm):
+        def el(V, p, z0_=z0_, z1_=z1_, d=d, nm=nm, kl=kl):
             s.line(V.P(0, 0, z0_ - 6), V.P(0, 0, z1_ + 6), "EJE")
             if nm == "Q" and BQ9:
                 zs_, rd_ = BQ9["z_hombro"], BQ9["d_int"] / 2
@@ -164,8 +177,23 @@ def sheet_pasadores_pv(ctx):
                 zc_ = F["placas_leva"]["z"][1]
                 s.line(V.P(-d / 2 - 6, 0, zc_), V.P(-d / 2 + 6, 0, zc_), "TRAT"); s.line(V.P(d / 2 - 6, 0, zc_), V.P(d / 2 + 6, 0, zc_), "TRAT")
                 V.dimv((-d / 2 + g.ch_pp, 0, z0_), (-d / 2, 0, zc_), "left", 0, on=[kl], text=f"{fm(zc_ - z0_, 0)} (extremo templado: seguidor)")
+            if RT9:                                     # rev. O: la cabeza (mayor Ø) oculta la cota automática del fuste → Ø f8 / k6 explícitos
+                zm_ = (max(z0_, BQ9["z_hombro"]) if (nm == "Q" and BQ9) else z0_) + 0.5 * (z1_ - (max(z0_, BQ9["z_hombro"]) if (nm == "Q" and BQ9) else z0_))
+                V.dimh((-d / 2, 0, zm_), (d / 2, 0, zm_), "bottom", 1, on=[kl], text=f"Ø{f(d)} f8")
+                if nm == "Q" and BQ9:
+                    rd_ = BQ9["d_int"] / 2; zk_ = 0.5 * (z0_ + BQ9["z_hombro"])
+                    V.dimh((-rd_, 0, zk_), (rd_, 0, zk_), "bottom", 0, on=[kl], text=f"Ø{f(BQ9['d_int'])} k6")
         p.vs(f"el{i}", [kl], "front", lv=(2, 2, 2, 2), extra=(0, 0, 30, 0), draw=el, hatch=False, w=1.2, title=f"{ctx.code(kk).replace(CODE + '-', '')} — PASADOR {nm}",
              auto=dict(rev=(0, 0), fits={d: "f8", **({BQ9["d_int"]: "k6"} if (BQ9 and nm == "Q") else {})}, rev_side="top", tol={round(z1_ - z0_, 1): " ±0,2"}, hole_notes=False))
+    if RT9:                                             # rev. O: planta de cada pasador (cabeza recortada y rebaje de la grasera)
+        for i, (kl, nm) in enumerate((("pE_LP", "E"), ("pQ_LP", "Q"))):
+            zt_ = float(F["soporte_E"]["tapas"]["z_sup"][1] if nm == "E" else F["pasador_Q"]["z"][1])
+            D_, d_ = float(RT9[nm]["cabeza"]["D"]), float(F["pasador_" + nm]["d"])
+
+            def plv(V, p_, zt_=zt_, D_=D_, d_=d_, kl=kl):
+                V.dimv((0.0, -D_ / 2, zt_ + RT9["E"]["cabeza"]["t"]), (0.0, d_ / 2, zt_), "right", 3, on=[kl], text=f"{fm(D_ / 2 + d_ / 2, 1)} (cabeza + pasador)")
+            p.vs(f"pl{i}", [kl], "top", lv=(1, 1, 1, 3), extra=(0, 0, 30, 0), hatch=False, w=0.8, draw=plv, title=f"PASADOR {nm}: PLANTA",
+                 auto=dict(hole_rmin=5.0, hole_txt={22.0: "Ø22 × 16 (rebaje grasera M10×1)"}, fits={}))
     rE_, bbE = F["pasador_E"]["d"] / 2, ctx.shapes["pE_L"].BoundingBox()
     p.datum_in("el0", "dim", "A", prefix=f"Ø{f(F['pasador_E']['d'])} f8")
     p.gd_in("el0", "surf", "cyl", "0,02", None, at=[(rE_, 0, bbE.zmin + (bbE.zmax - bbE.zmin) * f_) for f_ in (0.3, 0.7, 0.5)], d=(1, 0, 0))
@@ -178,12 +206,59 @@ def sheet_pasadores_pv(ctx):
                 f"Pasador Q: extremo inferior rebajado Ø{f(BQ9['d_int'])} k6 ({iso286.fmt_dev(BQ9['d_int'], 'k6')} mm, Ra 0,8) entre z {fm(BQ9['rebaje_pasador']['z'][0], 0)} y {fm(BQ9['z_hombro'], 0)}, acuerdo r {fm(BQ9['radio_acuerdo_pasador'], 0)} pulido en el hombro; rosca {BQ9['tornillo']['rosca_pasador']} en la cara inferior para el tornillo {BQ9['tornillo']['designacion']} del buje ACC-046. Sin temple: el contacto con la placa-guía lo toma el buje templado reemplazable."]
                if BQ9 else [f"Material: {propuestas.grado(P['Fy_pp'], F['pasador_Q']['d'], 'barra')} (núcleo: Fy {f(P['Fy_pp'])} MPa); certificado 3.1.",
                             f"Pasador Q: extremo inferior templado por inducción ≥ 55 HRC en {fm(F['placas_leva']['z'][1] - F['pasador_Q']['z'][0], 0)} mm (seguidor de la placa-leva), profundidad {g.z_hard_txt}."]) + [
-             f"Ajustes: E en las tapas del cajón H9/f8 (núcleo); Q en el bloque-uña H9/f8 (PROPUESTA, requiere núcleo). Montaje con grasa grafitada.",
-             "Retención axial: placa y tornillo de catálogo en el extremo superior (PROPUESTA, como en el modo guiado; requiere núcleo)."],
+             f"Ajustes: E en las tapas del cajón H9/f8 (núcleo); Q en el bloque-uña H9/f8 (PROPUESTA, requiere núcleo). Montaje con grasa grafitada."]
+            + (_notas_ret(RT9) if RT9 else ["Retención axial: placa y tornillo de catálogo en el extremo superior (PROPUESTA, como en el modo guiado; requiere núcleo)."]),
             gd=[("cyl", "0,02", None, "Cilindricidad de los Ø f8"), ("perp", "0,05", "A", "Caras extremas perpendiculares al eje")])
     p.build()
     return p.h
 
+
+
+def _notas_ret(R):
+    """Notas de la retención de la rev. O (bloque bx.retencion_pasadores)."""
+    E, Q = R["E"], R["Q"]
+    return [f"Rev. O (mandante 18-12-2026): pasadores NUEVOS de una pieza con cabeza maciza (torneados de barra): E Ø{f(E['cabeza']['D'])} × {f(E['cabeza']['t'])}, Q Ø{f(Q['cabeza']['D'])} × {f(Q['cabeza']['t'])}; "
+            f"la cabeza apoya sobre la tapa superior del soporte E / el brazo superior de la horquilla (no cae). Reemplazan a los pasadores lisos de la Rev. N.",
+            f"Recorte recto de la cabeza (fresado) a {fm(E['cabeza']['recorte']['distancia_eje'], 0)} (E) y {fm(Q['cabeza']['recorte']['distancia_eje'], 0)} (Q) del eje: A = {f(E['cabeza']['recorte']['A'])} dentro del Ø del pasador; "
+            f"contra él apoya la placa de retención ACC-047 (E) / ACC-048 (Q), que entra A sobre la cara del pasador (no gira, no sube).",
+            f"Grasera {E['grasera']['designacion']} roscada en el eje (rosca M10×1, prof. útil 12) dentro del rebaje Ø{f(E['rebaje_grasera']['d'])} × {f(E['rebaje_grasera']['prof'])} (solo para el dado; la grasera no sobresale de la cabeza). "
+            f"Conductos taladrados Ø6: axial hasta {f(E['conductos']['radial_sobre_plano_medio'])} mm sobre el plano medio del ojal y radial Ø6 en esa cota (NO en el plano medio: sección neta, filas BX); no modelados en 3D."]
+
+
+@pieza("placa_ret_E", "placa_ret_Q")
+def sheet_placas_ret(ctx):
+    """TT300-BX rev. O: placas de retención laterales de los pasadores E y Q (bloque bx.retencion_pasadores)."""
+    g, P = ctx.g, ctx.P
+    R = acc3d.ret_de(ctx.g)
+    for nk_, nm_ in (("prE_L", "E"), ("prQ_L", "Q")):
+        ctx.shapes[nk_] = cq.Compound.makeCompound(acc3d.placa_ret_local(ctx.g, nm_).vals())
+        ctx.mat[nk_] = ctx.mat.get("placa_ret_" + nm_, "acero")
+    p = Pieza(ctx, ["placa_ret_E", "placa_ret_Q"], "PLACAS DE RETENCIÓN DE LOS PASADORES E Y Q (PLANCHA " + f(R["E"]["placa"]["t"]) + ", 2 × M12)", fmt="auto")
+    p.iso_keys = ["prE_L", "prQ_L"]
+    for i, (kl, nm) in enumerate((("prE_L", "E"), ("prQ_L", "Q"))):
+        bb_ = ctx.shapes[kl].BoundingBox()
+        hs_ = sorted({(round(e.Center().x, 2), round(e.Center().y, 2)) for e in ctx.shapes[kl].Edges() if e.geomType() == "CIRCLE" and abs(e.radius() - 6.5) < 0.05})
+
+        def pl_(V, p_, bb_=bb_, hs_=hs_, kl=kl):
+            if len(hs_) >= 2:
+                yh = hs_[0][1]
+                V.dimh((bb_.xmin, yh, bb_.zmax), (hs_[0][0], yh, bb_.zmax), "bottom", 1, on=[kl], virt_b=6.5)
+                V.dimh((hs_[0][0], yh, bb_.zmax), (hs_[-1][0], yh, bb_.zmax), "bottom", 2, on=[kl], virt_a=6.5, virt_b=6.5)
+        p.vs(f"pl{i}", [kl], "top", lv=(1, 2, 1, 2), extra=(0, 0, 30, 0), hatch=False, w=1.0, draw=pl_, title=f"{ctx.code('placa_ret_' + nm).replace(CODE + '-', '')} — PLACA DEL PASADOR {nm} (planta)",
+             auto=dict(hole_rmin=3.0, hole_txt={13.0: "2 × Ø13 (M12 8.8)"}, fits={}))
+        p.vs(f"el{i}", [kl], "front", lv=(1, 1, 1, 1), extra=(0, 0, 30, 0), hatch=False, w=0.7, title=f"PLACA {nm}: ELEVACIÓN", auto=dict(fits={}, hole_notes=False))
+    rows = []
+    for nm, tx in (("E", "tapa superior del soporte E (BAS-015)"), ("Q", "brazo superior de la horquilla del bloque-uña (ACC-027)")):
+        PL = R[nm]["placa"]
+        rows.append([ctx.code("placa_ret_" + nm).replace(CODE + "-", ""), f"{f(PL['W'])} × {f(PL['L'])} × {f(PL['t'])}", f"2 × Ø13 a {f(PL['s'])}, a {f(PL['e_out'])} del canto exterior", tx, str(ctx.m.get("placa_ret_" + nm).qty)])
+    p.table_block("PLACAS DE RETENCIÓN (TT300-BX rev. O)", [("Pieza", 16, "C"), ("Medidas [mm]", 26, "L"), ("Agujeros", 40, "L"), ("Se aperna a", 56, "L"), ("Cant", 10, "C")], rows)
+    p.tables()
+    p.notes([f"Material: {R['E']['placa']['material']}; certificado EN 10204 3.1. Corte por plasma (ISO 9013 clase 3); agujeros Ø13 taladrados; cantos sin rebaba.",
+             "Montaje: la placa apoya sobre la tapa / el brazo con su canto largo contra el recorte recto de la cabeza del pasador y entra A = " + f(R["E"]["cabeza"]["recorte"]["A"]) + " mm sobre la cara superior del pasador (no gira, no sube).",
+             "Pernos: " + R["E"]["placa"]["pernos"] + ". Los 2 agujeros roscados M12 de la tapa (pasantes, t 22) y del brazo de la horquilla (ciegos, taladro Ø10,2 × 24, rosca útil 20) se marcan con la placa como plantilla, con el pasador montado y la placa contra el recorte (ver CON-010).",
+             "Orientación: placa E hacia la esquina de la base (lado opuesto al barrido del cilindro); placa Q hacia el cuerpo del bloque-uña (lado opuesto al centro de la mesa)."])
+    p.build()
+    return p.h
 
 @pieza("buje_Q")
 def sheet_buje_q(ctx):
@@ -271,7 +346,10 @@ def sheet_bloque(ctx):
              f"Cara de empuje cilíndrica convexa R{fm(BU['cara'].get('radio_planta', 0), 0)} en planta (flecha {fm(BU['cara'].get('flecha_arista', 0), 2)} en la arista; aristas con chaflán 3 × 45°); ancho total del bloque {fm(BU['cuerpo']['b'] + BU['horquilla']['R_cubo'], 0)}." if BU["cara"].get("radio_planta") else "",
              f"Horquilla: ranura {f(hq['ranura_ojal'])} +0,5/0 (ojal del vástago {f(P['b_eye'])} + 2 × {fm(P['g_ch'], 0)}), mejillas {f(hq['t_mejilla'])}; agujero Ø{f(BU['agujero_Q'])} H9 en ambas mejillas en un solo montaje.",
              f"Cara de empuje: temple por inducción {BU['cara']['templada'].replace('Fy_sup', 'límite elástico superficial')}, profundidad {g.z_hard_txt}; rectificada (planitud 0,05, Ra 0,8) y perpendicular a la base A.",
-             "Para el sentido horario el mismo bloque se monta volteado (la pieza es simétrica en altura respecto de la ranura)."],
+             "Para el sentido horario el mismo bloque se monta volteado (la pieza es simétrica en altura respecto de la ranura)."]
+            + ([f"Rev. O: 2 agujeros roscados M12 ciegos (taladro Ø10,2 × 24, rosca útil 20) en CADA cara exterior de la horquilla (z sup. e inf.; el bloque se monta volteado en el sentido horario), "
+                f"a (±{fm(acc3d.ret_de(g)['Q']['placa']['s'] / 2, 0)}; −{fm(acc3d.ret_de(g)['Q']['placa']['x_pernos'], 0)}) del eje de Q en el marco local (lado del cuerpo), para la placa de retención {ctx.code('placa_ret_Q').replace(CODE + '-', '')}; "
+                "se marcan con la placa como plantilla. No soldar sobre el bloque (34CrNiMo6 bonificado)."] if acc3d.ret_de(g) else []),
             gd=[("flat", "0,05", None, "Cara de empuje plana"), ("perp", "0,05", "A", "Cara de empuje perpendicular a la cara superior (A)"), ("perp", "0,05", "A", f"Agujero Ø{f(BU['agujero_Q'])} H9 perpendicular a A")])
     p.build()
     return p.h
@@ -449,7 +527,10 @@ def _sheet_bloque_garra(ctx):
               f"Asiento: temple por inducción {AS['templado'].replace('Fy_sup', 'límite elástico superficial')}, capa ≥ {fm(capa or 0, 0)} mm (zona templada en la planta); el fresado final del asiento va antes del temple; MT 100 % del asiento después del temple."),
              f"Horquilla: ranura {f(hq['ranura_ojal'])} +0,5/0 (ojal del vástago {f(P['b_eye'])} + 2 × {fm(P['g_ch'], 0)}), mejillas {f(hq['t_mejilla'])}; agujero Ø{f(BU['agujero_Q'])} H9 en ambas mejillas en un solo montaje.",
              "Aristas del asiento y de la nariz con chaflán 1 × 45° (sin filo vivo en el contacto con el pasador).",
-             "Para el sentido horario el mismo bloque se monta volteado (la pieza es simétrica en altura respecto de la ranura)."],
+             "Para el sentido horario el mismo bloque se monta volteado (la pieza es simétrica en altura respecto de la ranura)."]
+            + ([f"Rev. O: 2 agujeros roscados M12 ciegos (taladro Ø10,2 × 24, rosca útil 20) en CADA cara exterior de la horquilla (z sup. e inf.; el bloque se monta volteado en el sentido horario), "
+                f"a (±{fm(acc3d.ret_de(g)['Q']['placa']['s'] / 2, 0)}; −{fm(acc3d.ret_de(g)['Q']['placa']['x_pernos'], 0)}) del eje de Q en el marco local (lado del cuerpo), para la placa de retención {ctx.code('placa_ret_Q').replace(CODE + '-', '')} del pasador Q; "
+                "se marcan con la placa como plantilla, con el pasador montado (CON-010). No soldar sobre el bloque (34CrNiMo6 bonificado)."] if acc3d.ret_de(g) else []),
             gd=[("prof", "0,1", ["A", "B"], f"Perfil del asiento R{fm(Rs, 1)} y de la cara del labio respecto de A y del agujero de Q (B)"), ("prof", "1", ["A", "B"], "Perfil del resto del contorno (oxicorte CNC)"),
                 ("perp", "0,05", "A", "Fondo del asiento perpendicular a la cara superior (A)"), ("perp", "0,05", "A", f"Agujero Ø{f(BU['agujero_Q'])} H9 perpendicular a A")])
     p.build()

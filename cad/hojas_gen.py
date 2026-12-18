@@ -149,6 +149,9 @@ def sheet_notas(ctx):
         RV_ = ctx.revisiones
         rows_rv = [[r_["letra"], r_.get("fecha") or "—", ("rev. " + str(r_["rev_calculo"])) if r_.get("rev_calculo") else "—", "VIGENTE" if i_ == len(RV_) - 1 else ("reemplazada" if len(RV_) >= 6 else f"reemplazada (Rev. {RV_[i_ + 1]['letra']})"),
                     _desc_rv(r_["descripcion"], i_ == len(RV_) - 1)] for i_, r_ in reversed(list(enumerate(RV_)))]
+        if len(rows_rv) > 8:             # Rev. O (77 láminas): las 7 emisiones más recientes y una fila con las anteriores, para que el índice entre en GEN-001
+            ant_ = rows_rv[7:]
+            rows_rv = rows_rv[:7] + [[f"{ant_[-1][0]}…{ant_[0][0]}", f"{ant_[-1][1]} a {ant_[0][1]}", "—", "reemplazadas", "Emisiones anteriores: texto completo en README_BX §13.8 (cuadro de revisiones del juego)."]]
         # rev. 9f (Rev. F): con 4 o más emisiones el cuadro va con letra mínima (ISO 3098, 2,5 mm) y la descripción más ancha, para que el índice siga entrando en GEN-001
         yn, _ = s.table(x2, yn - 6, ([("Rev", 9, "C"), ("Fecha", 22, "C"), ("Cálculo", 18, "C"), ("Estado", 26, "L"), ("Descripción de la emisión", 125, "L")] if len(RV_) >= 4 else
                                      [("Rev", 11, "C"), ("Fecha", 25, "C"), ("Cálculo", 21, "C"), ("Estado", 31, "L"), ("Descripción de la emisión", 112, "L")]), rows_rv, h=(T_MIN if len(RV_) >= 4 else T_S),

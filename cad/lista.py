@@ -19,6 +19,10 @@ def bom_rows(ctx):
     return out
 
 
+def _ret_on(g):
+    return bool(((getattr(g, "bx", None) or {}).get("retencion_pasadores")))
+
+
 def extras(ctx):
     """Elementos que el modelo no dibuja (comerciales o sin geometría definida en el cálculo)."""
     g, P = ctx.g, ctx.P
@@ -26,7 +30,10 @@ def extras(ctx):
     L = ([("Resorte de retorno de la uña (compresión)", n, f"Comercial; carrera ≥ {f(g.KG['travel'] + 5)} mm, fuerza 150–300 N", "A DEFINIR POR CATÁLOGO")] if g.modo == 1 else []) + [
         (f"Tornillo ISO 10642 M10×{g.cap_L:.0f} cl. 10.9 (tapa retenedora)", 4, "10.9", "A DEFINIR POR CATÁLOGO"),
         (f"Tornillo ISO 10642 M{fm(g.insp_d, 0)}×{g.insp_L} cl. 10.9 (tapa de inspección)", 6, "10.9", "A DEFINIR POR CATÁLOGO"),
-        ("Placa y tornillo de retención de pasador de articulación" if g.modo == 1 else "Placa y tornillo de retención de los pasadores E y Q (PROPUESTA)", 2 * n, ("ASTM A572 Gr. 50 / 8.8" if g.opt == 4 else "S355J2 / 8.8"), "A DEFINIR POR CATÁLOGO"),
+        *([("Perno ISO 4017 M12 × 30 8.8 zincado laminar (placas de retención ACC-047/ACC-048 de los pasadores E y Q), con fijador anaeróbico de resistencia media", 4 * n, "ISO 898-1 cl. 8.8", "A DEFINIR POR CATÁLOGO"),
+            ("Grasera DIN 71412 M10×1 recta tipo A, SW11 (en el eje de los pasadores E y Q)", 2 * n, "acero zincado", "A DEFINIR POR CATÁLOGO")]
+          if _ret_on(g) else
+          [("Placa y tornillo de retención de pasador de articulación" if g.modo == 1 else "Placa y tornillo de retención de los pasadores E y Q (PROPUESTA)", 2 * n, ("ASTM A572 Gr. 50 / 8.8" if g.opt == 4 else "S355J2 / 8.8"), "A DEFINIR POR CATÁLOGO")]),
         ("Grillete de izaje (pasador de Ø ≤ %s mm)" % fm(P["d_ear"] - P["g_ear"], 0), 4, "ASME B30.26, WLL ≥ requerido por el núcleo (verificación «Orejas de izaje»)", "A DEFINIR POR CATÁLOGO"),
         ("Faldón de sello perimetral (opcional) y fleje", 1, "NBR 70 / S235 galvanizado; dimensiones por el proveedor (opcional)", "A DEFINIR POR CATÁLOGO"),
         *([] if g.opt == 4 else [("Grasa grafitada NLGI 2 (≥ 10 % grafito, EP)", 1, ("Cantidad: llenado de ranuras + película de 0,3–0,5 mm por cara" if g.opt in (1, 3) and g.h_gr > 0 else "Cantidad: película de 0,3–0,5 mm sobre la cara de apoyo de la base y la cara inferior de la mesa"), "A DEFINIR POR CATÁLOGO")]),
@@ -177,7 +184,15 @@ def cut_rows(ctx):
     for k_, d_key in (("pasador_E", None), ("pasador_Q", None), ("leva_perno", None)):
         if m.get(k_):
             bb_ = m.get(k_).solid.vals()[0].Solids()[0].BoundingBox()
-            add(k_, "Barra", f"Ø{fm(bb_.xlen + 5, 0)}×{fm(bb_.zlen + 6, 0)}", "Barra rectificada; corte y chaflanes en torno horizontal")
+            RT_ = _ret_on(g) and k_ in ("pasador_E", "pasador_Q") and g.bx["retencion_pasadores"][k_[-1]]
+            if RT_:                        # rev. O: pasador con cabeza de una pieza, torneado de barra del Ø de la cabeza
+                add(k_, "Barra", f"Ø{fm(RT_['cabeza']['D'] + 5, 0)}×{fm(bb_.zlen + 6, 0)}", f"Torneado de barra (cabeza Ø{fm(RT_['cabeza']['D'], 0)} de una pieza); recorte de la cabeza fresado; rebaje Ø22, rosca M10×1 y conductos Ø6")
+            else:
+                add(k_, "Barra", f"Ø{fm(bb_.xlen + 5, 0)}×{fm(bb_.zlen + 6, 0)}", "Barra rectificada; corte y chaflanes en torno horizontal")
+    for k_ in ("placa_ret_E", "placa_ret_Q"):
+        if m.get(k_):
+            PL_ = g.bx["retencion_pasadores"][k_[-1]]["placa"]
+            add(k_, "Plancha", f"{fm(PL_['W'], 0)}×{fm(PL_['L'], 0)}×{fm(PL_['t'], 0)}", "Corte por plasma a medida (ISO 9013 clase 3); 2 agujeros Ø13 taladrados")
     if m.get("buje_Q"):                    # TT300-BX rev. 9: buje del seguidor torneado de barra bonificada
         bb_ = m.get("buje_Q").solid.vals()[0].Solids()[0].BoundingBox()
         add("buje_Q", "Barra", f"Ø{fm(bb_.xlen + 10, 0)}×{fm(bb_.zlen + 6, 0)}", "Barra 42CrMo4+QT; torneado, temple por inducción del Ø exterior y rectificado")

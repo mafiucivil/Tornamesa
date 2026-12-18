@@ -13,6 +13,11 @@ from vistas import View
 PLAN_CON = []
 
 
+
+def _ret9(ctx):
+    """TT300-BX rev. O: retención de los pasadores E y Q con cabeza y placa lateral (bloque bx.retencion_pasadores)."""
+    return bool(((getattr(ctx.g, "bx", None) or {}).get("retencion_pasadores")))
+
 def con(fn):
     PLAN_CON.append(fn.__name__)
     if fn.__name__ == "sheet_bom":            # el despiece se arma primero: CON-001 cita cuántas hojas tiene
@@ -903,9 +908,9 @@ def pasos(ctx):
             a_["juego"] = f"juego {fz['cmin']} a {fz['cmax']} µm"
         rows7 = [[pq("placa_leva", "placa_leva_h", "pernos_placa_guia", "pasadores_placa_guia"), f"Alinear las 4 placas-guía con la plantilla al círculo de pasadores (ACC-020 en el sentido antihorario, ACC-024 en el horario), colocar los pasadores ISO 8734 Ø{fm(F_['placas_leva']['pasadores_posicion']['d'], 0)} m6 y apretar los tornillos ISO 10642 M{f(F_['placas_leva']['pernos']['d'])}×{ctx.m.info.get('perno_placa_L', '—')} {F_['placas_leva']['pernos'].get('clase', '8.8')} en las roscas de BAS-001",
                   f"Par {T(int(F_['placas_leva']['pernos']['d']))} N·m (propuesta GEN-008); canto de contacto libre de rebabas", "Torquímetro", insp("Placas-leva")],
-                 [pq("bloque_una", "pasador_Q"), f"Montar el bloque-uña sobre el ojal del vástago con el pasador Q Ø{f(F_['pasador_Q']['d'])} f8 engrasado (" + ("extremo rebajado hacia abajo, con el buje del seguidor " + ctx.code("buje_Q").replace(CODE + "-", "") + " calzado y su tornillo ISO 10642 M12 con fijador" if (((getattr(ctx.g, "bx", None) or {}).get("buje_Q")) is not None) else "extremo templado hacia abajo") + ") y su retención; para el sentido horario el bloque va volteado",
+                 [pq("bloque_una", "pasador_Q"), f"Montar el bloque-uña sobre el ojal del vástago con el pasador Q Ø{f(F_['pasador_Q']['d'])} f8 engrasado (" + ("extremo rebajado hacia abajo, con el buje del seguidor " + ctx.code("buje_Q").replace(CODE + "-", "") + " calzado y su tornillo ISO 10642 M12 con fijador" if (((getattr(ctx.g, "bx", None) or {}).get("buje_Q")) is not None) else "extremo templado hacia abajo") + ")" + (" con la cabeza apoyada sobre el brazo superior; placa de retención " + ctx.code("placa_ret_Q").replace(CODE + "-", "") + " contra el recorte de la cabeza (agujeros M12 del brazo marcados con la placa como plantilla) y 2 × M12 8.8 con fijador; grasera M10×1 en el rebaje" if _ret9(ctx) else " y su retención") + "; para el sentido horario el bloque va volteado",
                   f"H9/f8: {aQ['juego']}; el extremo de Q queda {fm(F_['pasador_Q']['z'][0] - g.tb, 0)} mm sobre la base, junto al canto de la placa-leva", "Manual, galgas", insp("Placas-leva")],
-                 [pq("cilindro_pv", "pasador_E"), f"Montar el cilindro con el ojal trasero entre las tapas del cajón y el pasador E Ø{f(F_['pasador_E']['d'])} f8 engrasado con su retención; conectar mangueras",
+                 [pq("cilindro_pv", "pasador_E"), f"Montar el cilindro con el ojal trasero entre las tapas del cajón y el pasador E Ø{f(F_['pasador_E']['d'])} f8 engrasado" + (", cabeza apoyada sobre la tapa superior, placa de retención " + ctx.code("placa_ret_E").replace(CODE + "-", "") + " contra el recorte (agujeros M12 pasantes de la tapa marcados con la placa como plantilla) y 2 × M12 8.8 con fijador; grasera M10×1 en el rebaje y engrasar hasta que salga grasa por el ojal" if _ret9(ctx) else " con su retención") + "; conectar mangueras",
                   f"H9/f8: {aE['juego']}; eje del cilindro a z = {f(g.zc)}; giro libre del cilindro en E hacia ambos lados", "Aparejo de taller", insp("Prueba hidráulica")],
                  ["—", "Verificar a baja presión el recorrido completo: el pie de Q sigue el canto de la placa-leva, el bloque pasa sobre la placa y los pernos y libra el pasador siguiente",
                   f"Holgura bloque–pasador siguiente ≥ {fm(P['pv_cB'], 0)} mm (núcleo); holgura bloque–placa {fm(F_['bloque_una']['z'][0] - F_['placas_leva']['z'][1], 0)} mm", "Galgas", insp("Giro 360°")]]
@@ -1504,7 +1509,8 @@ def sheet_cajon_conj(ctx):
     zt = S["z_paredes"][1]
     tap = S["tapas"]
     INS = ctx.m.info.get("refuerzo")
-    ks = [k for k in CAJON_KEYS if ctx.m.get(k)] + ["pasador_E"]
+    # rev. O: el pasador E con cabeza y su placa de retención se montan después (CON-020) y se dibujan en CON-010; aquí, el soporte soldado
+    ks = [k for k in CAJON_KEYS if ctx.m.get(k)] + ([] if _ret9(ctx) else ["pasador_E"])
     lk = []
     for k in ks:
         ctx.local(k, k + "_K", near=(E[0], E[1], 100), r=300)
@@ -1619,7 +1625,8 @@ def sheet_cajon_conj(ctx):
            f"bajo el soporte (vista parcial; pieza completa en su lámina y en BAS-001, corte B-B): las paredes, los muñones y la oreja de izaje de la diagonal arrancan sobre su cara superior (z = {f(INS['t'])}); "
            f"J-E1, J-E2 y J-E6 son contra el refuerzo. El refuerzo y sus juntas {', '.join(jI)} (tapones, filete interior, PJP exterior al ras"
            + (", atiesador tangencial" if ctx.m.get("refuerzo_ati") else "") + ") se completan ANTES de presentar el soporte (secuencia del núcleo en " + gen_sec(ctx) + " y en el instructivo, paso 1). "
-           f"Pasador E a z = {f(g.FPV['pasador_E']['z'][0])}–{f(g.FPV['pasador_E']['z'][1])} (núcleo pasador_E.z)."] if INS else []),
+           + (f"Pasador E a z = {f(g.FPV['pasador_E']['z'][0])}–{f(g.FPV['pasador_E']['z'][1])} (núcleo pasador_E.z)." if not _ret9(ctx) else
+            f"Pasador E (rev. O, con cabeza maciza y placa de retención): se monta después de soldar y aliviar, ver CON-010 y CON-020; z = {f(g.FPV['pasador_E']['z'][0])}–{fm(g.FPV['soporte_E']['tapas']['z_sup'][1] + ctx.g.bx['retencion_pasadores']['E']['cabeza']['t'], 0)} con la cabeza.")] if INS else []),
         f"Soporte abierto hacia la mesa (núcleo): {S['tipo']}. Holgura del cuerpo del cilindro al soporte {fm(S['barrido']['holgura_minima'], 1)} mm ≥ {fm(S['barrido']['holgura_exigida'], 0)} mm "
         f"en {int(S['barrido']['n_estados'])} estados del barrido (ambos sentidos).",
         "SECUENCIA DE ARMADO (núcleo, soporte_E.secuencia): " + " ".join(f"({i + 1}) {x}" for i, x in enumerate(sec)),
@@ -1642,7 +1649,7 @@ def sheet_accionamiento_pv(ctx):
     F, PV = g.FPV, g.PV
     fr = ctx.m.info["pivotado"]["frames"]["1_antihorario"]
     E, Q, P_ = fr["E"], fr["Q"], fr["P"]
-    ks = ["cajon_pared_x", "cajon_pared_y", "cajon_munon", "cajon_tapa", "pasador_E", "cilindro_pv", "bloque_una", "pasador_Q", "buje_Q", "placa_leva", "placa_leva_h", "pernos_placa_leva", "pernos_placa_guia", "pasadores_placa_guia"]
+    ks = ["cajon_pared_x", "cajon_pared_y", "cajon_munon", "cajon_tapa", "pasador_E", "cilindro_pv", "bloque_una", "pasador_Q", "buje_Q", "placa_ret_E", "placa_ret_Q", "placa_leva", "placa_leva_h", "pernos_placa_leva", "pernos_placa_guia", "pasadores_placa_guia"]
     ks = [k for k in ks if ctx.m.get(k) or (k == "cilindro_pv" and k in ctx.shapes)]     # TT300-BX rev. 7d: cilindro fabricado (forma compuesta, globos en ACC-013)
     cx, cy = (E[0] + P_[0]) / 2, (E[1] + P_[1]) / 2
     lk = []
@@ -1719,9 +1726,22 @@ def sheet_accionamiento_pv(ctx):
         *([f"RETENIDA (requiere núcleo): las placas-guía ({ctx.code('placa_leva').replace(CODE + '-', '')} / {ctx.code('placa_leva_h').replace(CODE + '-', '')}) chocan con las orejas de izaje (conflicto declarado, GEN-009)."]
           if c.h.retener("placa_orejas") else []),
         *(["RETENIDA (requiere núcleo): el cuerpo del cilindro entra en el cajón del ojal E (conflicto declarado, GEN-009)."] if c.h.retener("cil_cajon") else []),
+        *(_notas_ret_con(ctx) if _ret9(ctx) else []),
         "Circuito hidráulico, bomba y válvulas: fuera del alcance de estos planos (GEN-008)."])
     c.build()
     return c.h
+
+
+def _notas_ret_con(ctx):
+    """TT300-BX rev. O: retención de los pasadores E y Q (cabeza maciza recortada + placa de retención lateral) y grasera en el eje."""
+    R = ctx.g.bx["retencion_pasadores"]
+    E, Q = R["E"], R["Q"]
+    cE, cQ = ctx.code("placa_ret_E").replace(CODE + "-", ""), ctx.code("placa_ret_Q").replace(CODE + "-", "")
+    return [f"Retención de los pasadores (rev. O, mandante 18-12-2026): cabeza maciza Ø{f(E['cabeza']['D'])} (E) / Ø{f(Q['cabeza']['D'])} (Q) × {f(E['cabeza']['t'])} apoyada sobre la tapa superior del soporte E / el brazo superior de la horquilla (no cae); "
+            f"placa {cE} / {cQ} ({f(E['placa']['W'])} × {f(E['placa']['L'])} / {f(Q['placa']['W'])} × {f(Q['placa']['L'])} × {f(E['placa']['t'])}) contra el recorte recto de la cabeza y {f(E['cabeza']['recorte']['A'])} mm sobre la cara del pasador (no gira, no sube); 2 × M12 8.8 con fijador por placa.",
+            f"Placa E orientada hacia la esquina de la base (agujeros M12 pasantes en la tapa superior); placa Q hacia el cuerpo del bloque-uña (agujeros ciegos M12 en AMBAS caras exteriores de la horquilla: el bloque se monta volteado en el sentido horario). "
+            f"Los agujeros roscados se marcan con la placa como plantilla, con el pasador montado.",
+            f"Grasera DIN 71412 M10×1 en el eje de cada pasador, dentro del rebaje Ø22 × 16 de la cabeza; conductos Ø6 al ojal (rótula del ojal trasero en E, ojal del vástago en Q). Engrasar en cada mantención hasta ver salir grasa por el ojal."]
 
 
 def _niveles_pv(ctx, V, c):

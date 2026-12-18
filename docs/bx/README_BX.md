@@ -691,6 +691,7 @@ que hay cambios (aunque una lámina no cambie). La emisión del cálculo rev. 9d
   | L | 02-12-2026 | rev. 9k | Refuerzo de esquina de 40 mm (sin stock de 45; mandante 02-12-2026): 550 × 550 × 40, BAS-047 (BAS-045 anulado), 5 tapones Ø48; paredes y muñones del soporte E +5 mm (eje E sin cambio); FEA de la base repetida con 40 |
   | M | 03-12-2026 | rev. 9l | Pastillas de UHMW sin tornillo (mandante 03-12-2026): a presión en el agujero del portador y cautivas entre la base y la mesa; se eliminan los 44 tornillos ISO 10642 M12 y las roscas ciegas de la base (§13.17) |
   | N | 11-12-2026 | rev. 9m | Portador con 44 agujeros Ø180 (antes Ø184) en los mismos centros, para las pastillas ya fabricadas Ø180,5 × 30; interferencia 0,5 y saliente 8 sin cambio (§13.18) |
+  | O | 18-12-2026 | rev. 9n | Retención de los pasadores E (26) y Q (45): pasadores nuevos con cabeza maciza Ø95/Ø115 × 12 recortada a 15 dentro del pasador, placa de retención lateral 50 × 100/110 × 12 con 2 × M12 8.8, grasera DIN 71412 M10×1 en el eje (§13.19) |
 
 - **Dónde se usa** (`cad/generar_paquete.py` llama a `geom.set_rev(bx.revisiones[-1].letra)` en cuanto detecta el bloque «bx»): códigos de lámina y nombres de
   archivo (`planos/TT300C-XXX-NNN-D.pdf/.dxf`), códigos de pieza del despiece (`TT300C-ACC-016-7-D`, misma letra que la lámina), campo REV. del cajetín,
@@ -1199,3 +1200,63 @@ mesa y el resto del equipo.
 Holgura radial en frío (−10 °C) 0,49 → 0,48 mm; presión del ajuste a 20 °C 6,92 → 7,07 MPa; p máx. 3,60 → 3,76 MPa. Masas: pastilla 0,778 →
 0,745 kg (total 34,2 → 32,8 kg); portador 326,7 → 335,4 kg (agujeros menores). Todas las filas BX de pastillas y portador quedan ≤ 1.
 
+
+
+### 13.19 Revisión 9n (18-12-2026, emisión Rev. O): retención de los pasadores E y Q y grasera en el eje (decisión del mandante)
+
+**Origen.** El fabricante (Eduardo) pidió «Necesito un detalle de como van fijos los pasadores 26 y 45 … Por diseño debieran tener seguros de eje»: hasta la Rev. N la
+retención solo figuraba en GEN-008 como «Placa y tornillo de retención de los pasadores E y Q (PROPUESTA) — A DEFINIR». Decisiones del mandante (textuales):
+
+- «La placa superior tiene que ser de 115 de diámetro para el pasador de 90. Y 95mm para el pasador de 70. Espesor de 12mm … recorte … placa de retención
+  rectangular con perforaciones M12 (dos perforaciones) … Esa placa de 12mm también. La distancia A … 15mm … Además agrega en el eje una grasera con un M10 y
+  espacio para el dado»;
+- «la distancia A es lo que se mete hacia adentro del tubo»;
+- «sin el destaje central. La grasera va inserta dentro del tramo central con un pequeño destaje solamente para incorporar el dado de apriete … La placa del
+  pasador de 70, debes extender la verde …»;
+- «Aprobar y emitir Rev O» (esquema aprobado: cabeza maciza, rebaje Ø22 solo para el dado, placa de 50 de ancho).
+
+**Solución (parámetros `bx_ret*`, bloque `bx.retencion_pasadores`).**
+
+- Pasadores **nuevos** de una pieza (torneados de barra), con cabeza maciza: E Ø70 f8 con cabeza Ø95 × 12; Q Ø90 f8 con cabeza Ø115 × 12. La cabeza apoya sobre la
+  cara superior de la tapa superior del soporte E (z 209) / del brazo superior de la horquilla del bloque-uña (z 230): el pasador no cae. El pasador E ya no sobresale
+  10 mm de la tapa (el largo se define desde la cara de apoyo de la cabeza; extremo inferior sin cambio); el pasador Q conserva el tramo Ø90 hasta z 230, el
+  rebaje Ø70 k6 y el buje ACC-046. Los pasadores lisos de la Rev. N quedan reemplazados (mismo número, sufijo de geometría nuevo: clase «BX-LO» en VAR_CODIGOS).
+- Recorte recto de la cabeza a A = 15 dentro del Ø del pasador (a 20 mm del eje en E y a 30 mm en Q; 27,5 mm desde el borde de la cabeza).
+- Placa de retención (plancha 12 A572 Gr. 50, plasma) ACC-047 (E, 50 × 100) y ACC-048 (Q, 50 × 110): apoya sobre la tapa/horquilla con su canto largo contra el
+  recorte (no gira) y entra A = 15 sobre la cara del pasador (no sube). 2 × ISO 4017 M12 × 30 8.8 con fijador, agujeros Ø13 a 15 mm del canto exterior (64 / 80 entre
+  centros). Placa E hacia la esquina de la base (lado opuesto al barrido del cilindro; agujeros M12 pasantes en la tapa superior); placa Q hacia el cuerpo del
+  bloque-uña (agujeros ciegos M12 en ambas caras exteriores de la horquilla, porque el bloque se monta volteado en el sentido horario). Los agujeros roscados se marcan
+  en el montaje con la placa como plantilla (la tapa del soporte E conserva su código: la inferior no los lleva).
+- Grasera DIN 71412 M10×1 recta (SW11) en el eje, dentro de un rebaje Ø22 × 16 (solo para el dado; no sobresale de la cabeza). Conducto axial Ø6 y radial Ø6
+  **a 18 mm sobre el plano medio del ojal** (no en el plano medio: con el radial en x = 0 la sección neta del pasador E daba FU 1,124).
+- Cargas de la retención (criterio del proyecto): par de roce T = μ·F_calado·d/2 con μ = 0,10 (articulación engrasada), tomado en el extremo del recorte (brazo =
+  cuerda/2); fuerza axial F_ax = 0,02·F_calado (desnivel ±1 mm y roce de la rótula).
+
+| Fila (filas BX) | FU | Referencia |
+|---|---|---|
+| Pasador Q: flexión en la sección del conducto radial Ø6 de la grasera (a 18 mm sobre el plano medio del ojal, hacia la cabeza) con el axial  | 0,819 | ASME BTH-1-2020 §3-3.3 / §3-2.3.3 (barra redonda maciza en flexión: Fb = 1,25·Fy/Nd) |
+| Pasador Q: flexión (horquilla del bloque) con la reacción de la leva en su extremo inferior con la H del μ bajo del contacto acero–acero eng | 0,931 | ASME BTH-1-2020 §3-3.3 / §3-2.3.3 (barra redonda maciza en flexión: Fb = 1,25·Fy/Nd) |
+| Pasador vertical E: flexión (orejas del soporte) | 0,961 | ASME BTH-1 §3-3.3 / §3-2.3.3 (barra redonda maciza: Fb = 1,25·Fy/Nd) |
+| Pasador E: flexión en la sección del conducto radial Ø6 de la grasera (a 18 mm sobre el plano medio del ojal, hacia la cabeza) con el axial  | 0,839 | ASME BTH-1 §3-3.3 / §3-2.3.3 (barra redonda maciza: Fb = 1,25·Fy/Nd) |
+| Retención del pasador Q: grasera DIN 71412 M10×1 dentro del rebaje Ø22 × 16 (no sobresale de la cabeza) | 0,875 | DIN 71412 (catálogo) |
+| Retención del pasador Q: rosca M12 en el brazo superior de la horquilla del bloque-uña (t 43,0): profundidad útil ≥ 1,5·d | 0,900 | VDI 2230-1:2015 (orientación para acero) |
+| Retención del pasador Q: pared entre el agujero roscado M12 y el agujero del pasador | 0,305 | Criterio del proyecto |
+| Retención del pasador Q: pernos M12 en material del brazo superior de la horquilla del bloque-uña (t 43,0) (margen al borde ≥ 8 mm) | 0,000 | Geometría |
+| Retención del pasador Q: corte de la cabeza en el perímetro del pasador con F_ax (no cae / no sube) | 0,033 | ASME BTH-1-2020 §3-2.3.6 |
+| Retención del pasador Q: tracción en los pernos M12 con el efecto palanca de la placa (pivote en el canto exterior) | 0,287 | AISC 360-22 §J3.6, Tabla J3.2 |
+| Retención del pasador Q: flexión de la placa con la fuerza axial del pasador (entra A = 15 sobre la cara del pasador) | 0,498 | ASME BTH-1-2020 §3-2.3.4 (barra rectangular, eje menor) |
+| Retención del pasador Q: aplastamiento del canto de la placa contra el recorte de la cabeza (contacto en A = 15 mm) | 0,618 | AISC 360-22 §J7 (Ec. J7-1) |
+| Retención del pasador Q: aplastamiento de la placa en el agujero del perno hacia el canto exterior | 0,572 | AISC 360-22 §J3.10 (Ec. J3-6a) |
+| Retención del pasador Q: par de roce que intenta girar el pasador, tomado por el recorte de la cabeza contra la placa y por los 2 pernos M12 | 0,774 | AISC 360-22 §J3.6, Tabla J3.2 (8.8 ≈ A325, rosca incluida en el plano de corte) |
+| Retención del pasador E: grasera DIN 71412 M10×1 dentro del rebaje Ø22 × 16 (no sobresale de la cabeza) | 0,875 | DIN 71412 (catálogo) |
+| Retención del pasador E: rosca M12 en la tapa superior del soporte E (t 22): profundidad útil ≥ 1,5·d | 0,818 | VDI 2230-1:2015 (orientación para acero) |
+| Retención del pasador E: pared entre el agujero roscado M12 y el agujero del pasador | 0,340 | Criterio del proyecto |
+| Retención del pasador E: pernos M12 en material de la tapa superior del soporte E (t 22) (margen al borde ≥ 8 mm) | 0,000 | Geometría |
+| Retención del pasador E: corte de la cabeza en el perímetro del pasador con F_ax (no cae / no sube) | 0,042 | ASME BTH-1-2020 §3-2.3.6 |
+| Retención del pasador E: tracción en los pernos M12 con el efecto palanca de la placa (pivote en el canto exterior) | 0,287 | AISC 360-22 §J3.6, Tabla J3.2 |
+| Retención del pasador E: flexión de la placa con la fuerza axial del pasador (entra A = 15 sobre la cara del pasador) | 0,548 | ASME BTH-1-2020 §3-2.3.4 (barra rectangular, eje menor) |
+| Retención del pasador E: aplastamiento del canto de la placa contra el recorte de la cabeza (contacto en A = 15 mm) | 0,530 | AISC 360-22 §J7 (Ec. J7-1) |
+| Retención del pasador E: aplastamiento de la placa en el agujero del perno hacia el canto exterior | 0,507 | AISC 360-22 §J3.10 (Ec. J3-6a) |
+| Retención del pasador E: par de roce que intenta girar el pasador, tomado por el recorte de la cabeza contra la placa y por los 2 pernos M12 | 0,685 | AISC 360-22 §J3.6, Tabla J3.2 (8.8 ≈ A325, rosca incluida en el plano de corte) |
+
+Los conductos de la grasera no se modelan en 3D (notas en ACC-014 y CON-010). Masa: cabezas y placas suman ≈ 3 kg al equipo.

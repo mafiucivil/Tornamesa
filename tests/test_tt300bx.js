@@ -630,8 +630,11 @@ test("Revisión del juego de planos BX (README_BX §13.8): una letra por emisió
   const RM = RV.find((r) => r.letra === "M");
   assert.deepEqual([RM.letra, RM.fecha, RM.rev_calculo], ["M", "03-12-2026", "9l"], "emisión M: pastillas de UHMW sin tornillo (mandante 03-12-2026)");
   assert.match(RM.descripcion, /sin tornillo/); assert.match(RM.descripcion, /cautivas/);
-  assert.deepEqual([L.letra, L.fecha, L.rev_calculo], ["N", "11-12-2026", "9m"], "emisión N: portador con 44 agujeros Ø180 en los mismos centros (mandante 11-12-2026)");
-  assert.match(L.descripcion, /44 agujeros Ø180/); assert.match(L.descripcion, /mismos centros/); assert.match(L.descripcion, /180,5/);
+  const RN = RV.find((r) => r.letra === "N");
+  assert.deepEqual([RN.letra, RN.fecha, RN.rev_calculo], ["N", "11-12-2026", "9m"], "emisión N: portador con 44 agujeros Ø180 en los mismos centros (mandante 11-12-2026)");
+  assert.match(RN.descripcion, /44 agujeros Ø180/); assert.match(RN.descripcion, /mismos centros/); assert.match(RN.descripcion, /180,5/);
+  assert.deepEqual([L.letra, L.fecha, L.rev_calculo], ["O", "18-12-2026", "9n"], "emisión O: retención de los pasadores E y Q con cabeza y placa lateral; grasera M10 (mandante 18-12-2026)");
+  assert.match(L.descripcion, /Ø95\/Ø115 × 12/); assert.match(L.descripcion, /M12/); assert.match(L.descripcion, /M10×1/);
   const X = BX.exportBX(P0, A0);
   assert.equal(X.rev_planos, L.letra); assert.deepEqual(X.revisiones, RV.map((r) => Object.assign({}, r)));
   // el generador (cad/) no lleva letras fijas: la letra sale de geom.REV (TT300-C: «C») o de bx.revisiones (geom.set_rev) en el juego BX
@@ -657,4 +660,20 @@ test("BX rev. N: portador con 44 agujeros Ø180 en los mismos centros de la sele
   U.lista.forEach((q, i) => { near(q.centro_agujero[0], Um.lista[i].centro_agujero[0], 1e-9, "x " + i); near(q.centro_agujero[1], Um.lista[i].centro_agujero[1], 1e-9, "y " + i); });
   assert.equal(G0.portador.t, Gm.portador.t); assert.equal(G0.portador.R_int, Gm.portador.R_int); assert.equal(G0.portador.R_ext, Gm.portador.R_ext);
   A0.checks.filter((c) => c.bx && /Portador|Pastillas/.test(c.name) && (c.kind === "fu" || c.kind === "geo")).forEach((c) => assert.ok(c.fu <= 1 + 1e-9, "rev. N: " + c.name + " FU " + c.fu));
+});
+
+test("BX rev. O: retención de los pasadores E y Q (cabeza maciza recortada, placa lateral 2 × M12, grasera M10×1; mandante 18-12-2026)", () => {
+  assert.equal(P0.bx_ret, 1);
+  const X = BX.exportBX(P0, A0), R = X.retencion_pasadores;
+  assert.ok(R && R.E && R.Q, "bloque bx.retencion_pasadores");
+  assert.deepEqual([R.E.cabeza.D, R.Q.cabeza.D, R.E.cabeza.t, R.Q.cabeza.t], [95, 115, 12, 12]);
+  near(R.E.cabeza.recorte.distancia_eje, 20, 1e-9, "E: recorte a d/2 − A"); near(R.Q.cabeza.recorte.distancia_eje, 30, 1e-9, "Q: recorte a d/2 − A");
+  assert.deepEqual([R.E.placa.W, R.E.placa.L, R.Q.placa.W, R.Q.placa.L, R.E.placa.s, R.Q.placa.s], [50, 100, 50, 110, 64, 80]);
+  assert.deepEqual([R.E.rebaje_grasera.d, R.E.rebaje_grasera.prof], [22, 16]);
+  assert.ok(R.E.ligamento >= 8 && R.Q.ligamento >= 8, "pared al agujero del pasador ≥ 8");
+  assert.ok(R.E.margen_material >= 0 && R.Q.margen_material >= 0, "pernos en material");
+  const rows = A0.checks.filter((c) => c.bx && /Retención del pasador|conducto radial/.test(c.name) && (c.kind === "fu" || c.kind === "geo"));
+  assert.ok(rows.length >= 20, "filas de la retención: " + rows.length);
+  rows.forEach((c) => assert.ok(c.fu <= 1 + 1e-9, "rev. O: " + c.name + " FU " + c.fu));
+  assert.ok(A0.checks.some((c) => /el conducto radial NO va en el plano medio/.test(c.name)), "fila informativa del conducto radial");
 });
